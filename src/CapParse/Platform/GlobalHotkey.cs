@@ -156,8 +156,16 @@ public sealed class GlobalHotkey : IDisposable
 
     private IntPtr OnWindowMessage(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
+        // The hook receives every message of the window, and wParam is a
+        // hotkey id only in WM_HOTKEY: other messages may carry values that
+        // do not fit in an Int32, which ToInt32 rejects in a 64-bit process.
+        if (msg != WmHotkey)
+        {
+            return IntPtr.Zero;
+        }
+
         var id = wParam.ToInt32();
-        if (msg == WmHotkey && _entries.TryGetValue(id, out var entry))
+        if (_entries.TryGetValue(id, out var entry))
         {
             entry.Action();
             handled = true;

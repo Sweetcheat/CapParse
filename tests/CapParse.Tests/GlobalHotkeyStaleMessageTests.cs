@@ -1,3 +1,4 @@
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Windows.Threading;
 using CapParse.Platform;
@@ -38,6 +39,7 @@ public class GlobalHotkeyStaleMessageTests
     private const uint F19 = 0x82;
 
     private const uint WmHotkey = 0x0312;
+    private const uint WmDwmColorizationColorChanged = 0x0320;
 
     [DllImport("user32.dll")]
     private static extern bool PostMessage(IntPtr hWnd, uint msg, IntPtr wParam, IntPtr lParam);
@@ -84,6 +86,62 @@ public class GlobalHotkeyStaleMessageTests
             Assert.Equal(1, fired);
             Assert.True(hotkey.IsRegistered(2));
         });
+    }
+
+    [Fact]
+    public void NonHotkeyMessage_WithWParamAboveInt32_DoesNotThrow_AndHotkeyStillWorks()
+    {
+        FirstRunWindowTests.RunOnStaThread(() =>
+        {
+            using var hotkey = new GlobalHotkey();
+
+            var fired = 0;
+            Assert.True(hotkey.Register(1, CtrlAlt, F18, () => fired++));
+
+            // An ARGB color above Int32.MaxValue. In a 64-bit process the
+            // conversion is zero-extended, so the value does not fit in an
+            // Int32.
+            var color = unchecked((nint)0xC40078D4u);
+            Assert.True(PostMessage(
+                hotkey.WindowHandle, WmDwmColorizationColorChanged, color, IntPtr.Zero));
+            PumpRethrowingHookExceptions();
+
+            Assert.Equal(0, fired);
+
+            Assert.True(PostMessage(hotkey.WindowHandle, WmHotkey, (IntPtr)1, IntPtr.Zero));
+            PumpRethrowingHookExceptions();
+
+            Assert.Equal(1, fired);
+        });
+    }
+
+    /// <summary>
+    /// Pumps the messages and rethrows, unchanged, the first exception that
+    /// reached the dispatcher, whatever its type: handling it inside the
+    /// pump keeps it from taking down the test host, and rethrowing it
+    /// keeps it from being masked.
+    /// </summary>
+    private static void PumpRethrowingHookExceptions()
+    {
+        ExceptionDispatchInfo? unhandled = null;
+        void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+        {
+            unhandled ??= ExceptionDispatchInfo.Capture(e.Exception);
+            e.Handled = true;
+        }
+
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        dispatcher.UnhandledException += OnUnhandledException;
+        try
+        {
+            Pump();
+        }
+        finally
+        {
+            dispatcher.UnhandledException -= OnUnhandledException;
+        }
+
+        unhandled?.Throw();
     }
 
     /// <summary>
