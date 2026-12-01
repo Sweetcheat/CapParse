@@ -148,7 +148,7 @@
              setting and never blocks the normal use of the application.
              Choosing the direct mode does not close the window on the
              spot: the choice card is replaced by the confirmation card
-             below (same grid cell), so the user sees the activation
+             below (same grid cell), so the user sees the real outcome
              before the window closes — the tray balloon that reports the
              same fact is fire-and-forget and easy to miss. -->
         <Border x:Name="ChoiceCard" Grid.Row="2"
@@ -232,12 +232,11 @@
             </StackPanel>
         </Border>
 
-        <!-- The direct-mode confirmation: shown in place of the choice
-             card after the user chooses the direct mode, so the
-             activation is acknowledged in the window itself before it
-             closes (the tray balloon is a redundant, best-effort signal).
-             "Fechar" — like the window's close button — closes the
-             presentation; the mode choice was already made. -->
+        <!-- The direct-mode outcome: shown in place of the choice card
+             after the chosen mode was applied or refused, with the text
+             of what really happened (the tray balloon is a redundant,
+             best-effort signal). "Fechar" — like the window's close
+             button — only closes the presentation. -->
         <Border x:Name="DirectConfirmationCard" Grid.Row="2"
                 Margin="0,12,0,0"
                 Background="{DynamicResource SurfaceBrush}"
@@ -247,7 +246,6 @@
                 Visibility="Collapsed">
             <StackPanel Margin="16">
                 <TextBlock x:Name="DirectConfirmationMessage"
-                           Text="Modo Direto ativado. Configure pelo menos um atalho em Configurações para começar a usar."
                            FontSize="14"
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource TextPrimaryBrush}"

@@ -772,9 +772,33 @@ Não criar dezenas de opções de configuração.
 - `HotkeyTransaction` — as decisões puras conscientes do modo (registro no startup, transições entre modos, o guard `TraditionalCaptureAllowed`);
 - `CaptureHotkeyCoordinator` — o dono operacional do registro do hotkey de captura tradicional (startup por modo, suspensão pelo modo pendente da janela, plano de salvamento e rollback);
 - `DirectHotkeyApplier` — a aplicação/liberação/rollback pura dos registros dos slots diretos;
+- `HotkeyRecording` — suspende os atalhos do próprio aplicativo enquanto uma combinação é gravada e os devolve quando as teclas são soltas;
+- `SettingsValidation` — o que torna as configurações pendentes inaceitáveis, decidido só ao salvar (a gravação de uma combinação não depende das outras);
 - `DirectModeStatus` — o modelo de estado pequeno do Modo Direto na janela de configurações (mensagem de status e aviso por slot — funções puras);
 - `ImageSavePolicy` — a política de salvamento da ação direta "salvar imagem" (manual = diálogo a cada ação; automático = pasta configurada);
-- `AppSettings` — leitura/gravação de `%LOCALAPPDATA%\CapParse\settings.json` (JSON mínimo, escrita atômica via arquivo temporário). A leitura nunca lança: arquivo ausente, ilegível, com parse inválido ou valores inválidos produzem os padrões, sem modificar o arquivo; **cada campo novo tem fallback próprio** (arquivo legado → modo direto desativado, slots não configurados, política manual, pasta vazia; um campo corrompido degrada apenas a si mesmo), de modo que uma instalação existente nunca entra no Modo Direto após uma atualização. A gravação falha sem lançar (retorna `false`), o que a janela de Settings reporta como mensagem amigável.
+- `AppSettings` — só os valores. **Cada campo tem fallback próprio**: um arquivo legado lê o Modo Direto desativado, slots não configurados, política manual e pasta vazia, de modo que uma atualização nunca ativa o Modo Direto; um valor não reconhecido degrada apenas a si mesmo;
+- `SettingsDocument` — o formato: bytes ↔ configurações, sem disco. Um único registro de campos (`Fields`) rege leitura, escrita, cópia, comparação e fusão. Escrever **edita o documento anterior**: propriedades desconhecidas e valores não alterados são mantidos. Texto malformado, nomes repetidos (em qualquer nível) e escapes inválidos tornam o documento inválido, em vez de serem lidos com perda;
+- `SettingsStore` — o único código que lê ou grava `%LOCALAPPDATA%\CapParse\settings.json`. Cada gravação parte de um `SettingsSnapshot` e só substitui o arquivo se ele ainda tiver exatamente aquele conteúdo. Duas fases: `Prepare` (trava, verificações, backup, arquivo novo) e `Commit` (nova comparação e rename);
+- `SettingsFileSystem` — as operações de arquivo, substituíveis nos testes para simular falhas e interrupções;
+- `SettingsSession` / `SettingsEdit` — as configurações em vigor, a edição pendente (fusão de três vias) e o que o usuário precisa saber. Não conhece janelas nem hotkeys: quem aplica informa como ativar;
+- `SettingsNotice` — os textos dos avisos, não modais.
+
+**Gravação** (o resultado é sempre explícito; nada é substituído em silêncio):
+
+| Arquivo em disco | Automática (primeira execução) | Explícita (Configurações) |
+|---|---|---|
+| Inexistente | Grava, se já não existia na leitura | Grava |
+| Igual ao lido, íntegro | Grava | Grava |
+| Igual ao lido, com valores não reconhecidos | Grava mantendo-os; recusa se precisaria trocá-los | Backup e substitui os valores não reconhecidos |
+| Inválido ou de outra versão | Recusa | Backup e substitui |
+| Válido e diferente do lido | Recusa | Recusa, recarrega sob a edição e pede revisão |
+| Inacessível | Recusa | Recusa |
+
+**Garantias**: o arquivo contém sempre o conteúdo anterior ou o novo completo, enquanto o rename do sistema de arquivos for atômico (NTFS na mesma pasta); o arquivo novo e o backup são forçados ao disco e relidos antes de receberem o nome definitivo; tudo que se chama `settings.json.<data-hora>[-n].bak` está completo quando recebe esse nome e nunca é sobrescrito pelo aplicativo; instâncias do CapParse se excluem por `settings.json.lock` (liberado pelo Windows se o processo morrer; o arquivo vazio permanece).
+
+**Recuperação**: uma gravação interrompida deixa no máximo `settings.json.<32 hex>.tmp`, que nunca é a única cópia de nada e é apagado na gravação seguinte, sob a trava. A leitura nunca apaga nem restaura.
+
+**Limites**: entre a última comparação e o rename, um programa que não usa a trava (editor, versões até a beta.4) pode gravar e ter a sua escrita substituída; o rename em si não é forçado ao disco, então uma queda de energia logo após "salvo" pode voltar ao conteúdo anterior; o hardware pode ignorar o flush; um link simbólico é substituído pelo arquivo; ACLs específicas do arquivo não são copiadas.
 
 Os campos do arquivo:
 
@@ -1177,8 +1201,15 @@ src/CapParse/
 │   ├── HotkeySetting.cs       valor persistido (modificadores + tecla virtual),
 │   │                          validação e exibição
 │   ├── HotkeyRecovery.cs      cadeia de recuperação (solicitada → anterior → padrão)
-│   └── AppSettings.cs         %LOCALAPPDATA%\CapParse\settings.json (JSON,
-│                              leitura nunca lança, escrita atômica)
+│   ├── AppSettings.cs         valores das configurações
+│   ├── SettingsDocument.cs    formato do arquivo (edição sem perda)
+│   ├── SettingsStore.cs       %LOCALAPPDATA%\CapParse\settings.json
+│   ├── SettingsFileSystem.cs  operações de arquivo do SettingsStore
+│   ├── SettingsSession.cs     configurações em vigor e edição pendente
+│   ├── SettingsLocation.cs    qual arquivo usar (perfil isolado só em Debug)
+│   ├── SettingsValidation.cs  validação das configurações ao salvar
+│   ├── HotkeyRecording.cs     suspensão dos atalhos durante a gravação
+│   └── SettingsNotice.cs      textos dos avisos
 └── OCR/
     ├── IOcrEngine.cs          contrato Image → OcrResult
     ├── ImageData.cs           wrapper do Bitmap do consumidor (não descarta)

@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using CapParse.Configuration;
@@ -6,7 +7,8 @@ using CapParse.Themes;
 namespace CapParse.Tests;
 
 // Cancelling the settings window (closing it without saving) must
-// discard every pending change: the settings file is untouched and the
+// discard every pending change: the settings file (a temporary one, never
+// the user's) is untouched and the
 // running application keeps the state it had. The window is constructed
 // on an STA thread with the shared test Application (the same harness
 // the template regression test uses); the edit is made through the real
@@ -24,6 +26,11 @@ public class SettingsWindowCancelTests
     {
         FirstRunWindowTests.RunOnStaThread(() =>
         {
+            var directory = Directory.CreateTempSubdirectory("capparse-cancel-").FullName;
+            var path = Path.Combine(directory, "settings.json");
+            File.WriteAllText(path, SettingsTestDirectory.ValidJson);
+            var original = File.ReadAllBytes(path);
+
             TestApplication.Ensure();
             TestApplication.RemoveThemeDictionaries();
             try
@@ -31,23 +38,27 @@ public class SettingsWindowCancelTests
                 new ThemeService(new ThemeResolver(() => ResolvedTheme.Light))
                     .Apply(ThemePreference.Light);
 
-                var before = AppSettings.Load();
+                var session = new SettingsSession(new SettingsStore(path));
+                var before = session.Settings;
 
-                var window = new SettingsWindow();
+                var window = new SettingsWindow(
+                    session.BeginEdit(), edit => session.Apply(edit, SettingsSaveKind.Explicit, _ => null), _ => { });
 
-                // The pending edit a user would make: enable the direct
+                // The pending edit a user would make: disable the direct
                 // mode through the real toggle (its Checked handler is
                 // the same one a click would raise).
                 var toggle = (ToggleButton)window.FindName("DirectModeToggle");
-                toggle.IsChecked = true;
                 Assert.True(toggle.IsChecked == true);
+                toggle.IsChecked = false;
 
                 // Cancel: close the window without saving.
                 window.Close();
 
                 // Nothing was committed: the settings on disk are the
                 // same settings they had before the window opened.
-                var after = AppSettings.Load();
+                Assert.Equal(original, File.ReadAllBytes(path));
+                Assert.Same(before, session.Settings);
+                var after = new SettingsStore(path).Load().Settings;
                 Assert.Equal(before.DirectModeEnabled, after.DirectModeEnabled);
                 Assert.Equal(before.CaptureHotkey, after.CaptureHotkey);
                 Assert.Equal(before.DirectSlot(HotkeySlots.DirectCopyImage), after.DirectSlot(HotkeySlots.DirectCopyImage));
@@ -61,6 +72,7 @@ public class SettingsWindowCancelTests
             finally
             {
                 TestApplication.RemoveThemeDictionaries();
+                Directory.Delete(directory, recursive: true);
             }
         });
     }

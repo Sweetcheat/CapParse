@@ -3042,3 +3042,34 @@ Tudo o que está em `main` após `8540f8c` (tag da beta.3) e em nenhum pacote an
 - Tag anotada `v0.1.0-beta.4` + push.
 - GitHub Release `v0.1.0-beta.4` + upload manual de `build/dist/CapParse-v0.1.0-beta.4-win-x64.zip` (padrão da beta.3, feita pelo usuário; as notas da release ficam a cargo do usuário — padrão da beta.3, cujo corpo estava vazio).
 - O README registra a `v0.1.0-beta.4` como preparada e aguardando publicação (a última release publicada continua sendo a `v0.1.0-beta.3`), com o nome do pacote e o SHA-256 documentados; os links de release/asset da beta.4 só passam a existir após a publicação pelo usuário.
+
+---
+
+# 79. R2 (hotkey) e R3 (proteção das configurações)
+
+Trabalho posterior à beta.4, ainda não publicado.
+
+## 79.1 R2 — commit local `54e49e1`
+
+`GlobalHotkey.OnWindowMessage` passou a verificar `WM_HOTKEY` antes de converter `wParam`: outras mensagens carregam valores que não cabem em `Int32`. Teste de regressão em `GlobalHotkeyStaleMessageTests`; validação manual concluída pelo usuário.
+
+## 79.2 R3 — persistência redesenhada (trabalho local, aguardando commit)
+
+- **Histórico**: a leitura devolvia os padrões sem distinguir arquivo ausente de ilegível, e a primeira execução gravava por cima. Uma primeira correção (Missão 05) foi revista criticamente e tinha seis defeitos (D1–D6) e dois anteriores (P1–P2); a Missão 06 a substituiu. Garantias, limites e recuperação estão em `architecture.md`; o comportamento das janelas, em `ui.md`.
+- **D1** edição sem perda do documento, estado `Degraded` por campo, texto decodificado estritamente. **D2** trava entre instâncias e comparação do conteúdo imediatamente antes do rename. **D3** backup escrito com nome temporário, relido e só então renomeado. **D4** temporário exclusivo, forçado ao disco, limpo na gravação seguinte. **D5** a primeira execução informa o resultado. **D6** avisos de carga e de gravação independentes. **P1** toda recusa mantém a edição. **P2** o Modo Direto só é anunciado quando está ativo. **P3** (edição obsoleta entre janelas) resolvido pela fusão.
+- **Decisões**: salvar explicitamente substitui os valores não reconhecidos (com backup); propriedades desconhecidas são mantidas; `Version` continua 1, sem migração; falha só de escrita continua aplicando para a sessão, e as demais recusam antes de ativar; a rejeição de atalhos deixou de ser modal; os atalhos gravados não repetem mais `IsValid`/`DisplayString` (derivados da combinação e não usados na leitura).
+- **Um novo campo** entra em `AppSettings` e em `SettingsDocument.Fields`; um teste por reflexão falha se faltar.
+- **Testes**: `SettingsDocumentTests`, `SettingsStoreTests` (inclui derrubar cada operação de arquivo, uma a uma, como falha e como interrupção, e instâncias concorrentes), `SettingsSessionTests`, `SettingsWindowSaveTests`. Só diretórios temporários; nenhum teste abre o `settings.json` real.
+- **Pendente**: duas sessões independentes do Windows (duas instâncias na mesma sessão não equivalem a isso); queda de energia não é testável aqui.
+
+## 79.3 Validação integrada (Missão 07, trabalho local)
+
+- **Perfil isolado (somente Debug)**: um arquivo `CapParse.isolated` ao lado do executável, com o caminho completo de uma pasta que contenha `CapParse.isolated-profile`, faz aquela cópia usar apenas essa pasta (`Configuration/SettingsLocation`). Um marcador que não pode ser honrado impede a abertura, em vez de cair no arquivo do usuário; a ausência do marcador precisa ser provada (a abertura e a listagem da pasta), pois uma verificação de existência também responde "não" sob acesso negado. A cópia isolada registra o caminho em `isolation.log`, identifica-se no título e não disputa a instância única do usuário (`CAPPARSE_ISOLATED_INSTANCE` distingue cópias simultâneas). O build Release não contém nada disso.
+- **Defeito encontrado e corrigido**: o cartão da primeira execução anunciava "Modo Direto ativado" antes de aplicar, mesmo que depois fosse recusado (completa o P2). A escolha agora é aplicada no clique e o cartão mostra o resultado real; fechar a janela não aplica nada.
+- **Débitos técnicos anteriores ao R3 (missão separada)**:
+  - **T1**: `App.OnStartup` continua depois de um aviso modal (atalho de captura ocupado) mesmo que o aplicativo já esteja encerrando: tenta registrar os atalhos diretos sem `GlobalHotkey` e abre um segundo aviso, mantendo o processo vivo até ser dispensado.
+  - **T2**: o texto do atalho na `MainWindow` não é atualizado após o registro na abertura; só na próxima publicação de estado.
+  - **T3**: na primeira execução, escolher o Modo Tradicional não altera o modo; com um arquivo que já tenha o Modo Direto ativo e a apresentação pendente, o texto não corresponde.
+- **Travamento da suíte (investigação encerrada)**: uma ocorrência, causa provável não comprovada no carregador de DLLs do Windows durante o início do driver de vídeo pelo WPF.
+- **Defeito encontrado na validação manual e corrigido (achado R8)**: não era possível gravar uma combinação já registrada por outra ação. Não havia validação antecipada: o Windows consumia a combinação registrada e disparava a ação. Os atalhos agora são suspensos durante a gravação (`HotkeyRecording`, `GlobalHotkey.Suspend/Resume`) e só voltam com as teclas soltas, para a repetição automática não os disparar. A troca de combinações entre ações (resultado único) deixou de ser recusada, e o rollback dela passou a ser completo (`DirectHotkeyApplier`). A unicidade é decidida apenas ao salvar (`SettingsValidation`).
+- **Evidências finais**: suíte completa executada uma única vez por configuração, com 782/782 em Debug e 774/774 em Release (a diferença são os testes do isolamento, só de Debug); builds com 0 erros. Validação automatizada do aplicativo isolado: 179 verificações em 24 cenários mais 26 em 4 cenários reexecutados. Validação manual do usuário no perfil isolado: 6 de 6 passos (o passo 6 revelou o defeito R8 e foi repetido após a correção). A validação automatizada antecede a correção do R8. A suíte completa antecede duas correções da revisão final (ausência provada do marcador de isolamento e nomes JSON repetidos em qualquer nível), verificadas pelos testes de Settings e da primeira execução: 244/244 em Debug e 227/227 em Release.

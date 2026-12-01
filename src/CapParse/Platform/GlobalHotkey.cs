@@ -46,11 +46,15 @@ public sealed class GlobalHotkey : IDisposable
     [DllImport("user32.dll", SetLastError = true)]
     private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
 
+    [DllImport("user32.dll")]
+    private static extern short GetAsyncKeyState(int virtualKey);
+
     // One entry per active registration: the action to run when the id
     // fires, plus the combination that is actually registered, so a
     // failed replacement can restore the id's previous state.
     private readonly Dictionary<int, Entry> _entries = new();
     private readonly HwndSource _hwndSource;
+    private bool _suspended;
 
     private sealed record Entry(Action Action, Modifier Modifiers, uint VirtualKey);
 
@@ -86,6 +90,9 @@ public sealed class GlobalHotkey : IDisposable
         {
             throw new ArgumentNullException(nameof(action));
         }
+
+        // A registration is only meaningful among the live ones.
+        Resume();
 
         var previous = _entries.GetValueOrDefault(id);
         if (previous is not null)
@@ -126,7 +133,62 @@ public sealed class GlobalHotkey : IDisposable
         }
     }
 
-    /// <summary>True when <paramref name="id"/> currently has a registration.</summary>
+    /// <summary>
+    /// Gives every combination back to Windows without forgetting it, so
+    /// the keys reach the focused window. <see cref="Resume"/> undoes it.
+    /// </summary>
+    public void Suspend()
+    {
+        if (_suspended)
+        {
+            return;
+        }
+
+        _suspended = true;
+        foreach (var id in _entries.Keys)
+        {
+            UnregisterHotKey(_hwndSource.Handle, id);
+        }
+    }
+
+    /// <summary>
+    /// Registers the suspended combinations again. Returns the ids that
+    /// were lost, because another application took the combination in the
+    /// meantime: they end unregistered.
+    /// </summary>
+    public IReadOnlyList<int> Resume()
+    {
+        var lost = new List<int>();
+        if (!_suspended)
+        {
+            return lost;
+        }
+
+        _suspended = false;
+        foreach (var (id, entry) in _entries)
+        {
+            if (!RegisterHotKey(_hwndSource.Handle, id, (uint)entry.Modifiers, entry.VirtualKey))
+            {
+                lost.Add(id);
+            }
+        }
+
+        foreach (var id in lost)
+        {
+            _entries.Remove(id);
+        }
+
+        return lost;
+    }
+
+    /// <summary>True while the main key of any combination is physically held.</summary>
+    public bool AnyKeyHeld()
+        => _entries.Values.Any(entry => GetAsyncKeyState((int)entry.VirtualKey) < 0);
+
+    /// <summary>
+    /// True when <paramref name="id"/> has a registration (a suspended one
+    /// still belongs to it).
+    /// </summary>
     public bool IsRegistered(int id) => _entries.ContainsKey(id);
 
     /// <summary>
@@ -159,7 +221,8 @@ public sealed class GlobalHotkey : IDisposable
         // The hook receives every message of the window, and wParam is a
         // hotkey id only in WM_HOTKEY: other messages may carry values that
         // do not fit in an Int32, which ToInt32 rejects in a 64-bit process.
-        if (msg != WmHotkey)
+        // While suspended, a message that was already queued is stale.
+        if (msg != WmHotkey || _suspended)
         {
             return IntPtr.Zero;
         }

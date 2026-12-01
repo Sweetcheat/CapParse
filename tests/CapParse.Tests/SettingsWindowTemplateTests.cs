@@ -59,7 +59,8 @@ public class SettingsWindowTemplateTests
                 // Constructing the window parses its XAML (the styles and
                 // templates are resolved here); the crash used to happen
                 // one step later, when the templates were instantiated.
-                var window = new SettingsWindow();
+                var window = new SettingsWindow(
+                    new SettingsEdit(new AppSettings()), _ => throw new InvalidOperationException(), _ => { });
 
                 // The window is never shown in this test, so force the
                 // step the crash used to happen in: the first layout pass

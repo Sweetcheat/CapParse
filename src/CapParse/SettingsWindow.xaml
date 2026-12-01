@@ -261,6 +261,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
             <TextBlock Grid.Row="0"
@@ -327,6 +328,8 @@
                                 <Grid x:Name="KeyCaptureTarget"
                                       Focusable="True"
                                       Background="Transparent"
+                                      GotKeyboardFocus="RecordingTarget_GotKeyboardFocus"
+                                      LostKeyboardFocus="RecordingTarget_LostKeyboardFocus"
                                       PreviewKeyDown="RecordingTarget_PreviewKeyDown">
                                     <Rectangle Stroke="{DynamicResource BorderStrongBrush}"
                                                StrokeThickness="1"
@@ -548,6 +551,8 @@
                                 <Grid x:Name="KeyCaptureTargetDirect"
                                       Focusable="True"
                                       Background="Transparent"
+                                      GotKeyboardFocus="RecordingTarget_GotKeyboardFocus"
+                                      LostKeyboardFocus="RecordingTarget_LostKeyboardFocus"
                                       PreviewKeyDown="RecordingTarget_PreviewKeyDown">
                                     <Rectangle Stroke="{DynamicResource BorderStrongBrush}"
                                                StrokeThickness="1"
@@ -695,11 +700,22 @@
                 </Border>
             </StackPanel>
 
+            <!-- The settings file could not be loaded or saved safely: an
+                 inline notice next to the save action, never a modal
+                 dialog. -->
+            <TextBlock x:Name="SettingsNoticeText"
+                       Grid.Row="2"
+                       Margin="0,16,0,0"
+                       FontSize="13"
+                       Foreground="{DynamicResource WarningBrush}"
+                       TextWrapping="Wrap"
+                       Visibility="Collapsed" />
+
             <!-- The transactional footer: save commits every pending
                  change (validated, applied and persisted as a unit);
                  cancel — like closing the window — discards them and
                  keeps the previous settings and registrations. -->
-            <StackPanel Grid.Row="2"
+            <StackPanel Grid.Row="3"
                         Orientation="Horizontal"
                         HorizontalAlignment="Right"
                         Margin="0,16,0,0">

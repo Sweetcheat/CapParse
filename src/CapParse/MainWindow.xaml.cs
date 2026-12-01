@@ -50,10 +50,22 @@ public partial class MainWindow : Window
         var app = (App)Application.Current;
         app.OcrStateChanged += OnOcrStateChanged;
         Refresh();
+        RefreshSettingsNotice();
     }
 
     private void OnOcrStateChanged(object? sender, EventArgs e)
         => Refresh();
+
+    /// <summary>
+    /// Shows the application's settings notice. Separate from
+    /// <see cref="Refresh"/> so it never clears the copy feedback.
+    /// </summary>
+    internal void RefreshSettingsNotice()
+    {
+        var notice = ((App)Application.Current).SettingsNoticeText;
+        SettingsNoticeText.Text = notice ?? string.Empty;
+        SettingsNoticeText.Visibility = notice is null ? Visibility.Collapsed : Visibility.Visible;
+    }
 
     private void Refresh()
     {

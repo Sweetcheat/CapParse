@@ -3,7 +3,6 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using CapParse.Configuration;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
-using MessageBox = System.Windows.MessageBox;
 using Application = System.Windows.Application;
 using Button = System.Windows.Controls.Button;
 
@@ -32,11 +31,16 @@ namespace CapParse;
 /// </summary>
 public partial class SettingsWindow : Window
 {
-    // The pending change: a clone of the saved settings that the controls
-    // edit. It is committed to the application only on "Salvar"; closing
-    // or canceling the window drops it, so no control can change the
-    // active settings or registrations on its own.
-    private AppSettings _pending;
+    // The pending change the controls edit. It is committed to the
+    // application only on "Salvar"; closing or canceling the window drops
+    // it, so no control can change the active settings or registrations on
+    // its own.
+    private readonly SettingsEdit _edit;
+    private readonly Func<SettingsEdit, SettingsApplyResult> _apply;
+
+    // Told when the window starts and stops recording a combination.
+    private readonly Action<bool> _recordingChanged;
+    private bool _recording;
 
     // The slot whose combination is being recorded right now
     // (HotkeySlots.Capture or one of the direct slots); it decides which
@@ -48,13 +52,16 @@ public partial class SettingsWindow : Window
     // settings, so that initialisation does not count as a user change.
     private bool _initializing;
 
-    public SettingsWindow()
+    internal SettingsWindow(
+        SettingsEdit edit,
+        Func<SettingsEdit, SettingsApplyResult> apply,
+        Action<bool> recordingChanged)
     {
+        _edit = edit;
+        _apply = apply;
+        _recordingChanged = recordingChanged;
+        Closed += (_, _) => SetRecording(false);
         InitializeComponent();
-        // The running application always owns the settings; when the
-        // window is constructed without it (the test host), the same
-        // settings file the App constructor loads is the source of truth.
-        _pending = App?.SavedSettingsSnapshot() ?? AppSettings.Load();
 
         // The window sizes itself to its content (SizeToContent="Height"),
         // which keeps every pane visible. The ScrollViewer caps that
@@ -67,6 +74,45 @@ public partial class SettingsWindow : Window
         _initializing = true;
         ShowState();
         _initializing = false;
+        ShowNotice(_edit.Notice);
+
+        // An edit that starts from a newer file may already change the mode.
+        if (Pending.DirectModeEnabled != SavedSettings().DirectModeEnabled)
+        {
+            App?.SettingsWindowPendingDirectModeChanged(Pending.DirectModeEnabled);
+        }
+    }
+
+    private AppSettings Pending => _edit.Pending;
+
+    /// <summary>A copy of the settings in force (the pending ones without the application).</summary>
+    private AppSettings SavedSettings()
+        => App?.SavedSettingsSnapshot() ?? Pending.Clone();
+
+    /// <summary>Settings were applied elsewhere: the pending change already followed them.</summary>
+    internal void RefreshState()
+    {
+        ShowState();
+        ShowNotice(null);
+    }
+
+    /// <summary>
+    /// Shows this window's own notice, next to the footer, along with the
+    /// application's notice about the settings file.
+    /// </summary>
+    private void ShowNotice(string? own)
+    {
+        var application = App?.SettingsNoticeText;
+        var notice = own is null || application?.Contains(own) == true
+            ? application
+            : SettingsNotice.Join(own, application);
+
+        SettingsNoticeText.Text = notice ?? string.Empty;
+        SettingsNoticeText.Visibility = notice is null ? Visibility.Collapsed : Visibility.Visible;
+        if (notice is not null)
+        {
+            SettingsNoticeText.BringIntoView();
+        }
     }
 
     // Null when the window is constructed without the running application
@@ -82,7 +128,7 @@ public partial class SettingsWindow : Window
 
     private void ResetButton_Click(object sender, RoutedEventArgs e)
     {
-        _pending.CaptureHotkey = HotkeySetting.Default;
+        Pending.CaptureHotkey = HotkeySetting.Default;
         ShowState();
     }
 
@@ -101,7 +147,7 @@ public partial class SettingsWindow : Window
         // combinations are kept (the mode controls the registrations,
         // never the stored combinations), and everything stays pending
         // until the user saves.
-        _pending.DirectModeEnabled = DirectModeToggle.IsChecked == true;
+        Pending.DirectModeEnabled = DirectModeToggle.IsChecked == true;
 
         // The traditional capture hotkey follows the pending mode
         // immediately: a pending direct mode suspends it for the duration
@@ -110,7 +156,7 @@ public partial class SettingsWindow : Window
         // restores it when the committed mode is traditional. Saving
         // commits the state; canceling the window reverts it, as the
         // committed mode prescribes.
-        App?.SettingsWindowPendingDirectModeChanged(_pending.DirectModeEnabled);
+        App?.SettingsWindowPendingDirectModeChanged(Pending.DirectModeEnabled);
 
         ShowState();
     }
@@ -127,7 +173,7 @@ public partial class SettingsWindow : Window
     {
         if (SlotOf(sender) is { } slot)
         {
-            _pending.SetDirectSlot(slot, null);
+            Pending.SetDirectSlot(slot, null);
             ShowState();
         }
     }
@@ -139,7 +185,7 @@ public partial class SettingsWindow : Window
             return;
         }
 
-        _pending.DirectSavePolicy = (ImageSavePolicy)DirectPolicySelector.SelectedIndex;
+        Pending.DirectSavePolicy = (ImageSavePolicy)DirectPolicySelector.SelectedIndex;
 
         // The folder row is only relevant (and required) with the
         // automatic policy.
@@ -153,14 +199,14 @@ public partial class SettingsWindow : Window
             Title = "Escolha a pasta de salvamento automático"
         };
 
-        if (!string.IsNullOrWhiteSpace(_pending.DirectSaveFolder))
+        if (!string.IsNullOrWhiteSpace(Pending.DirectSaveFolder))
         {
-            dialog.InitialDirectory = _pending.DirectSaveFolder;
+            dialog.InitialDirectory = Pending.DirectSaveFolder;
         }
 
         if (dialog.ShowDialog(this) == true)
         {
-            _pending.DirectSaveFolder = dialog.FolderName;
+            Pending.DirectSaveFolder = dialog.FolderName;
             ShowState();
         }
     }
@@ -179,7 +225,7 @@ public partial class SettingsWindow : Window
         // The list items are in enum order (System, Light, Dark), so the
         // selected index is the preference. The selection is pending: the
         // theme is applied when the settings are saved.
-        _pending.ThemePreference = (ThemePreference)ThemeSelector.SelectedIndex;
+        Pending.ThemePreference = (ThemePreference)ThemeSelector.SelectedIndex;
     }
 
     // --------------------------------------------------------------------
@@ -188,46 +234,20 @@ public partial class SettingsWindow : Window
 
     private void SaveButton_Click(object sender, RoutedEventArgs e)
     {
-        // The save action is only reachable from the running application
-        // (the button lives in a window the App creates): without it
-        // there is nothing to apply the settings to.
-        var app = App!;
-        var result = app.ApplySettings(_pending);
-
-        switch (result.Outcome)
+        var result = _apply(_edit);
+        if (result.Outcome == SettingsApplyOutcome.Applied)
         {
-            case App.SettingsApplyOutcome.Applied:
-                // Everything is active and persisted: the window has done
-                // its job.
-                Close();
-                break;
-
-            case App.SettingsApplyOutcome.SaveFailed:
-                // The change is active for this session; only the file
-                // could not be written.
-                MessageBox.Show(this,
-                    "As configurações foram aplicadas, mas o arquivo não pôde ser salvo.\n" +
-                    "Elas valem apenas para esta sessão; na próxima inicialização as configurações anteriores voltam.",
-                    "CapParse",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                Close();
-                break;
-
-            case App.SettingsApplyOutcome.Rejected:
-                // The application already restored the previous state:
-                // discard the pending change, show the explanation, and
-                // let the user fix it (for example pick a free
-                // combination or an existing folder).
-                _pending = app.SavedSettingsSnapshot();
-                ShowState();
-                MessageBox.Show(this,
-                    result.Message,
-                    "CapParse",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Warning);
-                break;
+            // Everything is active and persisted: the window has done its
+            // job.
+            Close();
+            return;
         }
+
+        // Every other outcome keeps the window open with the pending
+        // change, so the user can correct it or try to save it again (a
+        // conflict also brought in the values of the changed file).
+        ShowState();
+        ShowNotice(result.Message);
     }
 
     // Cancel — and closing the window with the X — discard the pending
@@ -251,14 +271,12 @@ public partial class SettingsWindow : Window
     private void ShowState()
     {
         var app = App;
-        // With no running application (the test host) the settings file
-        // is the source of truth, like the constructor's fallback.
-        var saved = app?.SavedSettingsSnapshot() ?? AppSettings.Load();
+        var saved = SavedSettings();
 
         // Capture hotkey: the pending combination, with notes about the
         // operational state (a saved combination that could not be
         // registered) and about the pending change itself.
-        var pendingCapture = _pending.CaptureHotkey;
+        var pendingCapture = Pending.CaptureHotkey;
         CurrentHotkeyText.Text = pendingCapture.DisplayString;
 
         var notes = new List<string>();
@@ -283,18 +301,19 @@ public partial class SettingsWindow : Window
         CurrentNote.Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
 
         // Back to the normal display (also exits a recording in progress).
+        SetRecording(false);
         CurrentPanel.Visibility = Visibility.Visible;
         RecordingPanel.Visibility = Visibility.Collapsed;
         DirectSlotsPanel.Visibility = Visibility.Visible;
         DirectRecordingPanel.Visibility = Visibility.Collapsed;
 
         // Direct mode.
-        if (DirectModeToggle.IsChecked != _pending.DirectModeEnabled)
+        if (DirectModeToggle.IsChecked != Pending.DirectModeEnabled)
         {
-            DirectModeToggle.IsChecked = _pending.DirectModeEnabled;
+            DirectModeToggle.IsChecked = Pending.DirectModeEnabled;
         }
 
-        DirectContent.IsEnabled = _pending.DirectModeEnabled;
+        DirectContent.IsEnabled = Pending.DirectModeEnabled;
 
         // The dynamic state of the direct mode: what the pending
         // configuration contains and which registrations are live, so the
@@ -302,34 +321,34 @@ public partial class SettingsWindow : Window
         // notes carry the individual registration failures). Hidden while
         // the mode is off.
         var status = DirectModeStatus.Message(
-            _pending.DirectModeEnabled,
+            Pending.DirectModeEnabled,
             PendingDirectSlots(),
             slot => app?.DirectSlotOperationalState(slot).Registered ?? false);
         DirectModeStateText.Text = status ?? string.Empty;
         DirectModeStateText.Visibility =
-            _pending.DirectModeEnabled ? Visibility.Visible : Visibility.Collapsed;
+            Pending.DirectModeEnabled ? Visibility.Visible : Visibility.Collapsed;
 
         ShowSlot(HotkeySlots.DirectCopyImage, DirectCopyImageText, DirectCopyImageClearButton, DirectCopyImageNote);
         ShowSlot(HotkeySlots.DirectCopyText, DirectCopyTextText, DirectCopyTextClearButton, DirectCopyTextNote);
         ShowSlot(HotkeySlots.DirectSaveImage, DirectSaveImageText, DirectSaveImageClearButton, DirectSaveImageNote);
 
-        if (DirectPolicySelector.SelectedIndex != (int)_pending.DirectSavePolicy)
+        if (DirectPolicySelector.SelectedIndex != (int)Pending.DirectSavePolicy)
         {
-            DirectPolicySelector.SelectedIndex = (int)_pending.DirectSavePolicy;
+            DirectPolicySelector.SelectedIndex = (int)Pending.DirectSavePolicy;
         }
 
         // The folder row is shown (and required) only with the automatic
         // policy.
-        var automatic = _pending.DirectSavePolicy == ImageSavePolicy.Automatic;
+        var automatic = Pending.DirectSavePolicy == ImageSavePolicy.Automatic;
         DirectFolderPanel.Visibility = automatic ? Visibility.Visible : Visibility.Collapsed;
-        if (DirectSaveFolderText.Text != _pending.DirectSaveFolder)
+        if (DirectSaveFolderText.Text != Pending.DirectSaveFolder)
         {
-            DirectSaveFolderText.Text = _pending.DirectSaveFolder;
+            DirectSaveFolderText.Text = Pending.DirectSaveFolder;
         }
 
-        if (ThemeSelector.SelectedIndex != (int)_pending.ThemePreference)
+        if (ThemeSelector.SelectedIndex != (int)Pending.ThemePreference)
         {
-            ThemeSelector.SelectedIndex = (int)_pending.ThemePreference;
+            ThemeSelector.SelectedIndex = (int)Pending.ThemePreference;
         }
     }
 
@@ -342,7 +361,7 @@ public partial class SettingsWindow : Window
     /// </summary>
     private void ShowSlot(int slot, TextBlock display, Button clearButton, TextBlock note)
     {
-        var combination = _pending.DirectSlot(slot);
+        var combination = Pending.DirectSlot(slot);
         display.Text = combination?.DisplayString ?? "Não configurado";
         display.Foreground = combination is null
             ? (System.Windows.Media.Brush)FindResource("TextMutedBrush")
@@ -355,7 +374,7 @@ public partial class SettingsWindow : Window
         // failed to register, and a slot that registered successfully must
         // not keep showing a previous failure.
         var app = App;
-        var saved = app?.SavedSettingsSnapshot() ?? AppSettings.Load();
+        var saved = SavedSettings();
         var registered = app?.DirectSlotOperationalState(slot).Registered ?? false;
         if (DirectModeStatus.SlotWarningVisible(
             saved.DirectModeEnabled, saved.DirectSlot(slot), registered))
@@ -379,7 +398,7 @@ public partial class SettingsWindow : Window
         };
 
     /// <summary>The pending direct-slot configuration of this window.</summary>
-    private Dictionary<int, HotkeySetting?> PendingDirectSlots() => PendingSlotsOf(_pending);
+    private Dictionary<int, HotkeySetting?> PendingDirectSlots() => PendingSlotsOf(Pending);
 
     /// <summary>The slot id a tagged button carries (its XAML Tag).</summary>
     private static int? SlotOf(object? sender)
@@ -401,9 +420,10 @@ public partial class SettingsWindow : Window
     /// uses the capture pane's target; the direct slots share the direct
     /// pane's target.
     /// </summary>
-    private void StartRecording(int slot)
+    internal void StartRecording(int slot)
     {
         _recordingSlot = slot;
+        SetRecording(true);
 
         if (slot == HotkeySlots.Capture)
         {
@@ -441,8 +461,34 @@ public partial class SettingsWindow : Window
     private void RecordingTarget_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         e.Handled = true;
+        Record(e.Key, e.SystemKey, Keyboard.Modifiers);
+    }
 
-        switch (HotkeyInput.Interpret(e.Key, e.SystemKey, Keyboard.Modifiers, out var candidate))
+    // The hotkeys are suspended exactly while the target receives the keys:
+    // the user may leave it (or the window) in the middle of a recording.
+    private void RecordingTarget_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        => SetRecording(true);
+
+    private void RecordingTarget_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+        => SetRecording(false);
+
+    private void SetRecording(bool recording)
+    {
+        if (_recording != recording)
+        {
+            _recording = recording;
+            _recordingChanged(recording);
+        }
+    }
+
+    /// <summary>
+    /// Applies a key press to the recording. Any valid combination is
+    /// accepted as a pending change, including one another action already
+    /// has: whether the combinations can coexist is decided on save.
+    /// </summary>
+    internal void Record(Key key, Key systemKey, ModifierKeys modifiers)
+    {
+        switch (HotkeyInput.Interpret(key, systemKey, modifiers, out var candidate))
         {
             case HotkeyInput.Interpretation.Waiting:
                 break;
@@ -452,7 +498,7 @@ public partial class SettingsWindow : Window
                 break;
 
             case HotkeyInput.Interpretation.Invalid:
-                ShowRecordingError(sender);
+                ShowRecordingError();
                 break;
 
             case HotkeyInput.Interpretation.Recorded:
@@ -464,11 +510,11 @@ public partial class SettingsWindow : Window
 
                 if (_recordingSlot == HotkeySlots.Capture)
                 {
-                    _pending.CaptureHotkey = recorded;
+                    Pending.CaptureHotkey = recorded;
                 }
                 else
                 {
-                    _pending.SetDirectSlot(_recordingSlot, recorded);
+                    Pending.SetDirectSlot(_recordingSlot, recorded);
                 }
 
                 ShowState();
@@ -476,12 +522,12 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void ShowRecordingError(object? sender)
+    private void ShowRecordingError()
     {
         var message =
             "Combinação inválida. Use Ctrl, Alt ou Windows com uma letra, um número ou uma tecla F.";
 
-        if (sender == KeyCaptureTargetDirect)
+        if (_recordingSlot != HotkeySlots.Capture)
         {
             RecordingDirectError.Text = message;
             RecordingDirectError.Visibility = Visibility.Visible;

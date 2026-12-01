@@ -180,9 +180,10 @@ public static class DirectHotkeyApplier
 
     /// <summary>
     /// The release phase of the direct-mode half of a settings
-    /// transaction: unregisters, up front, every slot the destination
-    /// state does not want (the direct mode disabled, or the slot
-    /// unset). The application runs this before the capture side, so the
+    /// transaction: unregisters, up front, every slot whose combination
+    /// the destination state does not keep (the direct mode disabled, the
+    /// slot unset, or another combination for it — two slots may be
+    /// exchanging theirs). The application runs this before the capture side, so the
     /// combination a direct slot is about to give up is free when the
     /// traditional capture hotkey — which may carry the very same
     /// combination, the modes being mutually exclusive — is registered:
@@ -205,7 +206,7 @@ public static class DirectHotkeyApplier
         foreach (var slot in HotkeySlots.Direct)
         {
             var wanted = desired.DirectModeEnabled ? desired.DirectSlot(slot) : null;
-            if (wanted is null && before[slot].Registered)
+            if (before[slot].Registered && (wanted is null || !wanted.Equals(before[slot].Combination)))
             {
                 unregister(slot);
             }
@@ -229,16 +230,19 @@ public static class DirectHotkeyApplier
         ArgumentNullException.ThrowIfNull(register);
         ArgumentNullException.ThrowIfNull(unregister);
 
+        // Every slot gives up what the attempt left it with before any of
+        // them takes its own back: that may be what another one holds.
+        foreach (var slot in HotkeySlots.Direct)
+        {
+            unregister(slot);
+        }
+
         foreach (var slot in HotkeySlots.Direct)
         {
             var state = target[slot];
             if (state.Registered && state.Combination is { } combination)
             {
                 register(slot, combination);
-            }
-            else
-            {
-                unregister(slot);
             }
         }
     }

@@ -12,6 +12,14 @@ public class AppSettingsTests : IDisposable
 
     private string SettingsPath => System.IO.Path.Combine(_directory, "settings.json");
 
+    private static AppSettings Load(string path) => new SettingsStore(path).Load().Settings;
+
+    private static bool Save(AppSettings settings, string path)
+    {
+        var store = new SettingsStore(path);
+        return store.Save(settings, store.Load(), SettingsSaveKind.Explicit).Status == SettingsSaveStatus.Saved;
+    }
+
     public void Dispose()
     {
         try
@@ -27,7 +35,7 @@ public class AppSettingsTests : IDisposable
     [Fact]
     public void Load_MissingFile_ReturnsDefaults()
     {
-        var settings = AppSettings.Load(SettingsPath);
+        var settings = Load(SettingsPath);
 
         Assert.Equal(HotkeySetting.Default, settings.CaptureHotkey);
         Assert.False(settings.FirstRunPresented);
@@ -42,9 +50,9 @@ public class AppSettingsTests : IDisposable
                 (uint)CapParse.Platform.GlobalHotkey.Modifier.Control, 0x41) // Ctrl + A
         };
 
-        Assert.True(settings.TrySave(SettingsPath));
+        Assert.True(Save(settings, SettingsPath));
 
-        var loaded = AppSettings.Load(SettingsPath);
+        var loaded = Load(SettingsPath);
         Assert.Equal(settings.CaptureHotkey, loaded.CaptureHotkey);
         Assert.Equal("Ctrl + A", loaded.CaptureHotkey.DisplayString);
     }
@@ -54,7 +62,7 @@ public class AppSettingsTests : IDisposable
     {
         File.WriteAllText(SettingsPath, "{ this is not json ");
 
-        var settings = AppSettings.Load(SettingsPath);
+        var settings = Load(SettingsPath);
 
         Assert.Equal(HotkeySetting.Default, settings.CaptureHotkey);
     }
@@ -71,7 +79,7 @@ public class AppSettingsTests : IDisposable
     {
         File.WriteAllText(SettingsPath, content);
 
-        var settings = AppSettings.Load(SettingsPath);
+        var settings = Load(SettingsPath);
 
         Assert.Equal(HotkeySetting.Default, settings.CaptureHotkey);
     }
@@ -85,9 +93,9 @@ public class AppSettingsTests : IDisposable
             FirstRunPresented = true
         };
 
-        Assert.True(settings.TrySave(SettingsPath));
+        Assert.True(Save(settings, SettingsPath));
 
-        var loaded = AppSettings.Load(SettingsPath);
+        var loaded = Load(SettingsPath);
         Assert.True(loaded.FirstRunPresented);
     }
 
@@ -100,7 +108,7 @@ public class AppSettingsTests : IDisposable
         File.WriteAllText(SettingsPath,
             "{ \"Version\": 1, \"CaptureHotkey\": { \"Modifiers\": 6, \"Key\": 88 } }");
 
-        var settings = AppSettings.Load(SettingsPath);
+        var settings = Load(SettingsPath);
 
         Assert.False(settings.FirstRunPresented);
         Assert.Equal("Ctrl + Shift + X", settings.CaptureHotkey.DisplayString);
@@ -111,7 +119,7 @@ public class AppSettingsTests : IDisposable
     {
         File.WriteAllText(SettingsPath, "{ this is not json ");
 
-        Assert.False(AppSettings.Load(SettingsPath).FirstRunPresented);
+        Assert.False(Load(SettingsPath).FirstRunPresented);
     }
 
     [Fact]
@@ -120,7 +128,7 @@ public class AppSettingsTests : IDisposable
         const string content = "{ corrupted ";
         File.WriteAllText(SettingsPath, content);
 
-        AppSettings.Load(SettingsPath);
+        Load(SettingsPath);
 
         Assert.Equal(content, File.ReadAllText(SettingsPath));
     }
@@ -134,7 +142,7 @@ public class AppSettingsTests : IDisposable
         File.WriteAllText(SettingsPath,
             "{ \"Version\": 1, \"CaptureHotkey\": { \"Modifiers\": 6, \"Key\": 88 } }");
 
-        var settings = AppSettings.Load(SettingsPath);
+        var settings = Load(SettingsPath);
 
         Assert.Equal(ThemePreference.System, settings.ThemePreference);
         Assert.Equal("Ctrl + Shift + X", settings.CaptureHotkey.DisplayString);
@@ -149,12 +157,12 @@ public class AppSettingsTests : IDisposable
     {
         var settings = new AppSettings { ThemePreference = preference };
 
-        Assert.True(settings.TrySave(SettingsPath));
+        Assert.True(Save(settings, SettingsPath));
 
         var content = File.ReadAllText(SettingsPath);
         Assert.Contains($"\"ThemePreference\": \"{expectedJsonValue}\"", content);
 
-        Assert.Equal(preference, AppSettings.Load(SettingsPath).ThemePreference);
+        Assert.Equal(preference, Load(SettingsPath).ThemePreference);
     }
 
     [Theory]
@@ -171,7 +179,7 @@ public class AppSettingsTests : IDisposable
             "{ \"Version\": 1, \"CaptureHotkey\": { \"Modifiers\": 6, \"Key\": 88 }, " +
             $"\"FirstRunPresented\": true, \"ThemePreference\": \"{themeValue}\" }}");
 
-        var settings = AppSettings.Load(SettingsPath);
+        var settings = Load(SettingsPath);
 
         Assert.Equal(ThemePreference.System, settings.ThemePreference);
         Assert.Equal("Ctrl + Shift + X", settings.CaptureHotkey.DisplayString);
@@ -185,7 +193,7 @@ public class AppSettingsTests : IDisposable
             "{ \"Version\": 1, \"CaptureHotkey\": { \"Modifiers\": 6, \"Key\": 88 }, " +
             "\"ThemePreference\": \"  DaRk  \" }");
 
-        Assert.Equal(ThemePreference.Dark, AppSettings.Load(SettingsPath).ThemePreference);
+        Assert.Equal(ThemePreference.Dark, Load(SettingsPath).ThemePreference);
     }
 
     [Fact]
@@ -196,15 +204,15 @@ public class AppSettingsTests : IDisposable
             CaptureHotkey = new HotkeySetting(
                 (uint)CapParse.Platform.GlobalHotkey.Modifier.Control, 0x41)
         };
-        Assert.True(first.TrySave(SettingsPath));
+        Assert.True(Save(first, SettingsPath));
 
         var second = new AppSettings
         {
             CaptureHotkey = HotkeySetting.Default
         };
-        Assert.True(second.TrySave(SettingsPath));
+        Assert.True(Save(second, SettingsPath));
 
-        var loaded = AppSettings.Load(SettingsPath);
+        var loaded = Load(SettingsPath);
         Assert.Equal(HotkeySetting.Default, loaded.CaptureHotkey);
     }
 
@@ -214,8 +222,8 @@ public class AppSettingsTests : IDisposable
         var nested = System.IO.Path.Combine(_directory, "new", "sub", "settings.json");
         var settings = new AppSettings { CaptureHotkey = HotkeySetting.Default };
 
-        Assert.True(settings.TrySave(nested));
-        Assert.Equal(HotkeySetting.Default, AppSettings.Load(nested).CaptureHotkey);
+        Assert.True(Save(settings, nested));
+        Assert.Equal(HotkeySetting.Default, Load(nested).CaptureHotkey);
     }
 
     [Fact]
@@ -229,7 +237,7 @@ public class AppSettingsTests : IDisposable
 
         var settings = new AppSettings { CaptureHotkey = HotkeySetting.Default };
 
-        Assert.False(settings.TrySave(unwritable));
+        Assert.False(Save(settings, unwritable));
     }
 
     [Fact]
@@ -237,8 +245,8 @@ public class AppSettingsTests : IDisposable
     {
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
-        Assert.StartsWith(localAppData, AppSettings.DefaultSettingsPath);
-        Assert.EndsWith(System.IO.Path.Combine("CapParse", "settings.json"), AppSettings.DefaultSettingsPath);
+        Assert.StartsWith(localAppData, SettingsStore.DefaultPath);
+        Assert.EndsWith(System.IO.Path.Combine("CapParse", "settings.json"), SettingsStore.DefaultPath);
     }
 
     [Fact]
@@ -252,7 +260,7 @@ public class AppSettingsTests : IDisposable
             CaptureHotkey = HotkeySetting.Default,
             FirstRunPresented = true
         };
-        Assert.True(settings.TrySave(SettingsPath));
+        Assert.True(Save(settings, SettingsPath));
 
         var content = File.ReadAllText(SettingsPath);
         Assert.Contains("\"Version\"", content);
@@ -276,7 +284,7 @@ public class AppSettingsTests : IDisposable
         File.WriteAllText(SettingsPath,
             "{ \"Version\": 1, \"CaptureHotkey\": { \"Modifiers\": 6, \"Key\": 88 } }");
 
-        var settings = AppSettings.Load(SettingsPath);
+        var settings = Load(SettingsPath);
 
         Assert.False(settings.DirectModeEnabled);
         Assert.Null(settings.DirectCopyImageHotkey);
@@ -304,9 +312,9 @@ public class AppSettingsTests : IDisposable
             DirectSaveFolder = "C:\\Capturas"
         };
 
-        Assert.True(settings.TrySave(SettingsPath));
+        Assert.True(Save(settings, SettingsPath));
 
-        var loaded = AppSettings.Load(SettingsPath);
+        var loaded = Load(SettingsPath);
         Assert.True(loaded.DirectModeEnabled);
         Assert.Equal(settings.DirectCopyImageHotkey, loaded.DirectCopyImageHotkey);
         Assert.Equal(settings.DirectCopyTextHotkey, loaded.DirectCopyTextHotkey);
@@ -325,7 +333,7 @@ public class AppSettingsTests : IDisposable
             "{ \"Version\": 1, \"CaptureHotkey\": { \"Modifiers\": 6, \"Key\": 88 }, " +
             $"\"DirectSavePolicy\": \"{policyValue}\" }}");
 
-        Assert.Equal(ImageSavePolicy.Automatic, AppSettings.Load(SettingsPath).DirectSavePolicy);
+        Assert.Equal(ImageSavePolicy.Automatic, Load(SettingsPath).DirectSavePolicy);
     }
 
     [Theory]
@@ -341,7 +349,7 @@ public class AppSettingsTests : IDisposable
             "\"DirectCopyImageHotkey\": { \"Modifiers\": 2, \"Key\": 67 }, " +
             $"\"DirectSavePolicy\": \"{policyValue}\" }}");
 
-        var settings = AppSettings.Load(SettingsPath);
+        var settings = Load(SettingsPath);
 
         Assert.Equal(ImageSavePolicy.Manual, settings.DirectSavePolicy);
         Assert.True(settings.DirectModeEnabled);
@@ -361,7 +369,7 @@ public class AppSettingsTests : IDisposable
             "\"DirectCopyImageHotkey\": { \"Modifiers\": 4, \"Key\": 67 }, " +
             "\"DirectCopyTextHotkey\": { \"Modifiers\": 2, \"Key\": 68 } }");
 
-        var settings = AppSettings.Load(SettingsPath);
+        var settings = Load(SettingsPath);
 
         Assert.Null(settings.DirectCopyImageHotkey);
         Assert.NotNull(settings.DirectCopyTextHotkey);
@@ -433,9 +441,9 @@ public class AppSettingsTests : IDisposable
         // shortcuts in the settings.
         var settings = new AppSettings { DirectModeEnabled = true };
 
-        Assert.True(settings.TrySave(SettingsPath));
+        Assert.True(Save(settings, SettingsPath));
 
-        var loaded = AppSettings.Load(SettingsPath);
+        var loaded = Load(SettingsPath);
 
         Assert.True(loaded.DirectModeEnabled);
         Assert.Null(loaded.DirectCopyImageHotkey);
@@ -455,9 +463,9 @@ public class AppSettingsTests : IDisposable
         // again.
         var settings = new AppSettings { FirstRunPresented = true };
 
-        Assert.True(settings.TrySave(SettingsPath));
+        Assert.True(Save(settings, SettingsPath));
 
-        var loaded = AppSettings.Load(SettingsPath);
+        var loaded = Load(SettingsPath);
 
         Assert.True(loaded.FirstRunPresented);
         Assert.False(loaded.DirectModeEnabled);

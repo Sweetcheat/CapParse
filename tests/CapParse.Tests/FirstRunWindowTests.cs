@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Threading;
 using CapParse;
+using CapParse.Configuration;
 
 namespace CapParse.Tests;
 
@@ -41,7 +42,7 @@ public class FirstRunWindowTests
         // so the window is constructed on a dedicated STA thread.
         RunOnStaThread(() =>
         {
-            var window = new FirstRunWindow("Inicie uma captura com Ctrl + Shift + X.");
+            var window = NewWindow();
 
             // The fixed 300 DIP height that clipped the content is gone:
             // the window grows with its content instead.
@@ -76,7 +77,7 @@ public class FirstRunWindowTests
         // dismissed presentation never changes a setting.
         RunOnStaThread(() =>
         {
-            var window = new FirstRunWindow("Inicie uma captura com Ctrl + Shift + X.");
+            var window = NewWindow();
 
             Assert.Equal(FirstRunModeChoice.Deferred, window.Choice);
 
@@ -97,7 +98,7 @@ public class FirstRunWindowTests
         // presentation on the spot and carry no activation confirmation.
         RunOnStaThread(() =>
         {
-            var window = new FirstRunWindow("Inicie uma captura com Ctrl + Shift + X.");
+            var window = NewWindow();
             var closed = false;
             window.Closed += (_, _) => closed = true;
 
@@ -120,7 +121,7 @@ public class FirstRunWindowTests
         // signal and can never be the only one.
         RunOnStaThread(() =>
         {
-            var window = new FirstRunWindow("Inicie uma captura com Ctrl + Shift + X.");
+            var window = NewWindow();
             var closed = false;
             window.Closed += (_, _) => closed = true;
 
@@ -138,14 +139,110 @@ public class FirstRunWindowTests
     }
 
     [Fact]
-    public void DirectConfirmation_PointsAtConfiguringAShortcut_AndClosesTheWindow()
+    public void DirectMode_IsAppliedOnce_BeforeAnythingIsAnnounced_AndNotByClosing()
     {
-        // The confirmation names the next step (the settings) and the
-        // close button ends the presentation; the choice made before it
-        // is what gets applied when the window closes.
         RunOnStaThread(() =>
         {
-            var window = new FirstRunWindow("Inicie uma captura com Ctrl + Shift + X.");
+            FirstRunWindow window = null!;
+            var applied = 0;
+            window = new FirstRunWindow("x", () =>
+            {
+                applied++;
+                var card = (Border)window.FindName("DirectConfirmationCard");
+                var message = (TextBlock)window.FindName("DirectConfirmationMessage");
+                Assert.Equal(Visibility.Collapsed, card.Visibility);
+                Assert.Equal(string.Empty, message.Text);
+                return Outcome;
+            });
+
+            Click(window, "DirectButton");
+            Assert.Equal(1, applied);
+            Click(window, "CloseButton");
+            Assert.Equal(1, applied);
+        });
+    }
+
+    [Theory]
+    [InlineData("TraditionalButton")]
+    [InlineData("DeferButton")]
+    [InlineData(null)]
+    public void OtherChoices_NeverApplyTheDirectMode(string? button)
+    {
+        RunOnStaThread(() =>
+        {
+            var window = new FirstRunWindow("x", () => throw new InvalidOperationException("applied"));
+            if (button is not null)
+            {
+                Click(window, button);
+            }
+
+            window.Close();
+        });
+    }
+
+    [Theory]
+    [InlineData(SettingsTestDirectory.LegacyJson, null, SettingsApplyOutcome.Applied, "Modo Direto ativado. ")]
+    [InlineData(SettingsTestDirectory.LegacyJson, "write", SettingsApplyOutcome.SaveFailed, "Modo Direto ativado apenas nesta sessão")]
+    [InlineData(SettingsTestDirectory.LegacyJson, "lock", SettingsApplyOutcome.Refused, "O Modo Direto não foi ativado")]
+    [InlineData(SettingsTestDirectory.LegacyJson, "reject", SettingsApplyOutcome.Rejected, "O Modo Direto não foi ativado. em uso")]
+    [InlineData(SettingsTestDirectory.DegradedModeJson, null, SettingsApplyOutcome.Refused, "O Modo Direto não foi ativado")]
+    public void DirectMode_TheCardTellsTheRealOutcome_OfTheRealPersistence(
+        string json, string? failure, SettingsApplyOutcome expected, string text)
+    {
+        using var directory = new SettingsTestDirectory();
+        var original = directory.Write(json);
+        var files = new FaultyFileSystem();
+        var session = new SettingsSession(directory.Store(files));
+        files.Before = (operation, _) =>
+        {
+            if (operation == failure)
+            {
+                throw operation == "lock"
+                    ? new System.IO.IOException("held", unchecked((int)0x80070020))
+                    : new System.IO.IOException("disk full");
+            }
+        };
+
+        RunOnStaThread(() =>
+        {
+            SettingsApplyResult? result = null;
+            var window = new FirstRunWindow("x", () =>
+            {
+                var edit = session.BeginEdit();
+                edit.Pending.DirectModeEnabled = true;
+                result = session.Apply(
+                    edit, SettingsSaveKind.Automatic, _ => failure == "reject" ? "em uso" : null);
+                return SettingsNotice.ForFirstRunDirectMode(result);
+            });
+            Click(window, "DirectButton");
+
+            Assert.Equal(expected, result!.Outcome);
+            var message = ((TextBlock)window.FindName("DirectConfirmationMessage")).Text;
+            Assert.StartsWith(text, message);
+
+            // What is announced is what is in force and in the file.
+            var active = expected is SettingsApplyOutcome.Applied or SettingsApplyOutcome.SaveFailed;
+            Assert.Equal(active, message.StartsWith("Modo Direto ativado"));
+            Assert.Equal(active, session.Settings.DirectModeEnabled);
+            if (expected == SettingsApplyOutcome.Applied)
+            {
+                Assert.True(directory.Store().Load().Settings.DirectModeEnabled);
+            }
+            else
+            {
+                directory.AssertUntouched(original);
+            }
+        });
+    }
+
+    [Fact]
+    public void DirectConfirmation_ShowsTheOutcome_AndClosesTheWindow()
+    {
+        // The card says what the activation returned, and the close button
+        // ends the presentation.
+        RunOnStaThread(() =>
+        {
+            var window = NewWindow();
             var closed = false;
             window.Closed += (_, _) => closed = true;
 
@@ -153,8 +250,7 @@ public class FirstRunWindowTests
             direct.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, direct));
 
             var message = Assert.IsType<TextBlock>(window.FindName("DirectConfirmationMessage"));
-            Assert.Contains("Modo Direto ativado", message.Text);
-            Assert.Contains("Configurações", message.Text);
+            Assert.Equal(Outcome, message.Text);
 
             var close = Assert.IsType<Button>(window.FindName("CloseButton"));
             close.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent, close));
@@ -172,7 +268,7 @@ public class FirstRunWindowTests
         // invents a combination on the user's behalf.
         RunOnStaThread(() =>
         {
-            var window = new FirstRunWindow("Inicie uma captura com Ctrl + Shift + X.");
+            var window = NewWindow();
 
             Assert.Equal(
                 "Inicie uma captura com Ctrl + Shift + X.",
@@ -190,6 +286,14 @@ public class FirstRunWindowTests
             Assert.True(Assert.IsType<Button>(window.FindName("TraditionalButton")).IsDefault);
         });
     }
+
+    private const string Outcome = "resultado real";
+
+    private static FirstRunWindow NewWindow()
+        => new("Inicie uma captura com Ctrl + Shift + X.", () => Outcome);
+
+    private static void Click(FirstRunWindow window, string button)
+        => ((Button)window.FindName(button)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
 
     /// <summary>
     /// Runs <paramref name="action"/> on a dedicated STA thread with a WPF

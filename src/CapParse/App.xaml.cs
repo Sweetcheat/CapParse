@@ -19,9 +19,10 @@ namespace CapParse;
 public partial class App : Application
 {
     private readonly CaptureCoordinator _captureCoordinator = new();
-    // The persisted settings, loaded once at construction. A missing or
-    // invalid file yields the defaults, so this never throws.
-    private readonly AppSettings _settings = AppSettings.Load();
+    // The settings in force and the only path to their file, loaded once at
+    // construction. A missing or unusable file yields the defaults, so this
+    // never throws.
+    private readonly SettingsSession _session;
     // Resolves the theme preference (V0.2) and applies the matching
     // token dictionary to the application resources. The resolver
     // consults the Windows "apps" light/dark setting only when the
@@ -57,6 +58,8 @@ public partial class App : Application
     // the single source the views read through ActiveHotkey. Created in
     // OnStartup, like the other services that need the UI thread.
     private CaptureHotkeyCoordinator? _captureHotkey;
+    // Suspends the hotkeys while a combination is being recorded.
+    private HotkeyRecording? _hotkeyRecording;
     // The open settings window's pending direct mode (its toggle), or
     // false when no settings window is open: the traditional capture's
     // callback guard reads it, so a press of the traditional combination
@@ -122,6 +125,55 @@ public partial class App : Application
     // change, without colliding with an older build.
     private const string SingleInstanceName = "CapParse.SingleInstance.v1";
 
+    private static string InstanceName
+    {
+        get
+        {
+#if DEBUG
+            // An isolated copy never competes with the user's instance, and two
+            // of them stand for two Windows sessions over one settings file.
+            if (SettingsLocation.IsolatedDirectory is not null)
+            {
+                return SingleInstanceName + ".Isolated." + Environment.GetEnvironmentVariable("CAPPARSE_ISOLATED_INSTANCE");
+            }
+#endif
+            return SingleInstanceName;
+        }
+    }
+
+    public App()
+    {
+#if DEBUG
+        WriteIsolationEvidence();
+#endif
+        _session = new SettingsSession(new SettingsStore(SettingsLocation.SettingsPath));
+        _session.Changed += OnSettingsChanged;
+        _session.NoticeChanged += () => _mainWindow?.RefreshSettingsNotice();
+    }
+
+#if DEBUG
+    // Which settings file an isolated copy uses, recorded before it is read.
+    private static void WriteIsolationEvidence()
+    {
+        if (SettingsLocation.IsolatedDirectory is { } directory)
+        {
+            File.AppendAllText(
+                Path.Combine(directory, "isolation.log"),
+                $"{DateTime.Now:O} pid={Environment.ProcessId} exe={Environment.ProcessPath} settings={SettingsLocation.SettingsPath}{Environment.NewLine}");
+        }
+    }
+#endif
+
+    /// <summary>
+    /// The notice about the settings file (it could not be loaded or saved
+    /// safely, or it was replaced after a backup), or null. Views show it
+    /// inline.
+    /// </summary>
+    public string? SettingsNoticeText => _session.Notice;
+
+    // Replaced, never modified, when a change is applied.
+    private AppSettings CurrentSettings => _session.Settings;
+
     public CaptureCoordinator CaptureCoordinator => _captureCoordinator;
 
     /// <summary>
@@ -133,11 +185,9 @@ public partial class App : Application
     public HotkeySetting? ActiveHotkey => _captureHotkey?.Active;
 
     /// <summary>
-    /// A full copy of the persisted settings: the settings window starts
-    /// from this snapshot (its pending change) and commits it back through
-    /// <see cref="ApplySettings"/> only when the user saves.
+    /// A full copy of the settings in force.
     /// </summary>
-    public AppSettings SavedSettingsSnapshot() => _settings.Clone();
+    public AppSettings SavedSettingsSnapshot() => CurrentSettings.Clone();
 
     /// <summary>
     /// The operational state of a direct-mode slot (see
@@ -149,7 +199,7 @@ public partial class App : Application
     {
         var registered = _hotkey is not null && _hotkey.IsRegistered(slot);
         return registered
-            ? new DirectSlotState(true, _settings.DirectSlot(slot))
+            ? new DirectSlotState(true, CurrentSettings.DirectSlot(slot))
             : DirectSlotState.Off;
     }
 
@@ -218,11 +268,13 @@ public partial class App : Application
             FrozenOverlaySession.Trace($"App: CAPPARSE_TRACE active, path '{tracePath}'");
         }
 
+        FrozenOverlaySession.Trace($"Settings: load status {_session.FileStatus}");
+
         // Single instance per user/session: acquire the guard on this (UI)
         // thread before any exclusive resource (window, tray, hotkey) is
         // created. A second instance shows a message and shuts down without
         // starting a functional instance.
-        _singleInstance = new SingleInstanceGuard(SingleInstanceName);
+        _singleInstance = new SingleInstanceGuard(InstanceName);
         if (!_singleInstance.TryAcquire())
         {
             MessageBox.Show(
@@ -239,7 +291,7 @@ public partial class App : Application
 
         // The theme is resolved and applied before any window is created,
         // so no window is ever shown with the default (unresolved) colors.
-        _themeService.Apply(_settings.ThemePreference);
+        _themeService.Apply(CurrentSettings.ThemePreference);
 
         var imageSaver = new CropImageSaver(new WpfCropImageSaveDialog());
 
@@ -258,14 +310,20 @@ public partial class App : Application
             // The save policy is consulted when the action runs, not when
             // the runner is created: a settings change (manual/automatic,
             // the folder) applies to the next action without a restart.
-            (crop, dpi) => _settings.DirectSavePolicy == ImageSavePolicy.Automatic
-                ? imageSaver.TrySaveToFolder(crop, dpi, _settings.DirectSaveFolder)
+            (crop, dpi) => CurrentSettings.DirectSavePolicy == ImageSavePolicy.Automatic
+                ? imageSaver.TrySaveToFolder(crop, dpi, CurrentSettings.DirectSaveFolder)
                 : imageSaver.TrySave(crop, dpi),
             crop => RunRecognitionAsync(crop),
             OnDirectFeedback);
 
         _mainWindow = new MainWindow();
         _mainWindow.Closing += OnMainWindowClosing;
+#if DEBUG
+        if (SettingsLocation.IsolatedDirectory is not null)
+        {
+            _mainWindow.Title += " — PERFIL ISOLADO";
+        }
+#endif
         _mainWindow.Show();
 
         CreateTrayIcon();
@@ -294,8 +352,13 @@ public partial class App : Application
         _captureHotkey = new CaptureHotkeyCoordinator(
             TryRegisterHotkey,
             () => _hotkey?.Unregister(HotkeySlots.Capture));
+        _hotkeyRecording = new HotkeyRecording(
+            _hotkey.Suspend,
+            ResumeHotkeys,
+            _hotkey.AnyKeyHeld,
+            RunLater);
 
-        if (HotkeyTransaction.RegisterCaptureAtStartup(_settings))
+        if (HotkeyTransaction.RegisterCaptureAtStartup(CurrentSettings))
         {
             RegisterCaptureHotkey();
         }
@@ -316,7 +379,7 @@ public partial class App : Application
     /// </summary>
     private void RegisterDirectHotkeys()
     {
-        if (!_settings.DirectModeEnabled)
+        if (!CurrentSettings.DirectModeEnabled)
         {
             return;
         }
@@ -324,7 +387,7 @@ public partial class App : Application
         var failures = new List<HotkeySetting>();
         foreach (var slot in HotkeySlots.Direct)
         {
-            var configured = _settings.DirectSlot(slot);
+            var configured = CurrentSettings.DirectSlot(slot);
             if (configured is null)
             {
                 continue;
@@ -352,30 +415,27 @@ public partial class App : Application
     /// Shows the short, non-mandatory first-run presentation (ui.md §23)
     /// exactly once: the flag is marked as soon as the presentation is
     /// shown, so a later launch - even if the window was never dismissed -
-    /// never shows it again. A settings write failure is ignored: the
+    /// never shows it again. A settings write failure is only reported: the
     /// presentation simply appears one more time on the next launch, which
-    /// is a harmless degradation, never a startup failure. The mode the
-    /// user chooses in the presentation is applied when the window closes
-    /// (see <see cref="OnFirstRunModeChosen"/>); closing it without choosing
+    /// is a harmless degradation, never a startup failure. An existing file
+    /// that could not be used suppresses the presentation and is never
+    /// written from here (see <see cref="SettingsSession.BeginFirstRun"/>). The mode the
+    /// user chooses in the presentation is applied when it is chosen (see
+    /// <see cref="ActivateDirectModeInFirstRun"/>); closing it without choosing
     /// changes nothing.
     /// </summary>
     private void ShowFirstRunPresentationIfDue()
     {
-        if (_settings.FirstRunPresented)
+        if (!_session.BeginFirstRun())
         {
             return;
         }
-
-        _settings.FirstRunPresented = true;
-        _settings.TrySave();
 
         var howTo = ActiveHotkey is { } active
             ? $"Inicie uma captura com {active.DisplayString}, ou pelo menu do ícone na bandeja (Capturar)."
             : "Inicie uma captura pelo menu do ícone na bandeja (Capturar).";
 
-        var window = new FirstRunWindow(howTo);
-        window.Closed += (_, _) => OnFirstRunModeChosen(window);
-        window.Show();
+        new FirstRunWindow(howTo, ActivateDirectModeInFirstRun).Show();
     }
 
     /// <summary>
@@ -386,34 +446,39 @@ public partial class App : Application
     /// (disabled), so they change nothing and register nothing; the direct
     /// mode flips the flag through <see cref="ApplySettings"/> — the
     /// presentation never creates a hotkey on its own, so the transaction
-    /// registers nothing and only persists the flag. The user is then
-    /// pointed at the settings to configure the direct shortcuts.
+    /// registers nothing and only persists the flag. Returns what really
+    /// happened, for the presentation to show.
     /// </summary>
-    private void OnFirstRunModeChosen(FirstRunWindow window)
+    private string ActivateDirectModeInFirstRun()
     {
-        // A choice made while the application is shutting down is dropped:
-        // the process is terminating, and the mode of a dead session is
-        // meaningless.
-        if (Dispatcher.HasShutdownStarted
-            || window.Choice != FirstRunModeChoice.Direct)
+        var edit = _session.BeginEdit();
+        edit.Pending.DirectModeEnabled = true;
+
+        // Automatic: the presentation may never replace content that was
+        // not understood, not even after a backup.
+        var result = ApplySettings(edit, SettingsSaveKind.Automatic);
+        _session.EndEdit(edit);
+
+        var message = SettingsNotice.ForFirstRunDirectMode(result);
+        switch (result.Outcome)
         {
-            return;
+            case SettingsApplyOutcome.Applied:
+                ShowTrayNotification("CapParse", message, WinForms.ToolTipIcon.Info);
+                break;
+
+            case SettingsApplyOutcome.SaveFailed:
+                // The main window also shows why it was not saved.
+                ShowTrayNotification("CapParse", message, WinForms.ToolTipIcon.Warning);
+                break;
+
+            default:
+                // Nothing was applied: the main window keeps saying so after
+                // the presentation is closed.
+                _session.Report(message);
+                break;
         }
 
-        var pending = _settings.Clone();
-        pending.DirectModeEnabled = true;
-        ApplySettings(pending);
-
-        // A rejection cannot happen here: no direct hotkey is configured at
-        // first run (no conflict) and the save policy is the dialog one
-        // (no folder to validate). When the file could not be written the
-        // mode stays active for this session — the same degradation the
-        // settings window reports — and the next launch re-shows the
-        // presentation because the flag was not persisted.
-        ShowTrayNotification(
-            "CapParse",
-            "Modo Direto ativado. Configure os atalhos em Configurações para usá-lo.",
-            WinForms.ToolTipIcon.Info);
+        return message;
     }
 
     private async void StartCapture(DirectAction action = DirectAction.None)
@@ -901,8 +966,8 @@ public partial class App : Application
             return;
         }
 
-        var configured = _settings.CaptureHotkey;
-        coordinator.Start(_settings);
+        var configured = CurrentSettings.CaptureHotkey;
+        coordinator.Start(CurrentSettings);
 
         if (coordinator.Active is not null && coordinator.Active.Equals(configured))
         {
@@ -958,7 +1023,7 @@ public partial class App : Application
     private void TryStartTraditionalCapture()
     {
         if (!HotkeyTransaction.TraditionalCaptureAllowed(
-            _settings.DirectModeEnabled, _settingsPendingDirectMode))
+            CurrentSettings.DirectModeEnabled, _settingsPendingDirectMode))
         {
             return;
         }
@@ -1006,34 +1071,6 @@ public partial class App : Application
         return state;
     }
 
-    /// <summary>The outcome of a settings application (the settings window's "Salvar").</summary>
-    public enum SettingsApplyOutcome
-    {
-        /// <summary>The new settings are active and persisted.</summary>
-        Applied,
-
-        /// <summary>
-        /// The new settings are active (in memory), but the file could not
-        /// be written: they last for this session and revert on the next
-        /// launch.
-        /// </summary>
-        SaveFailed,
-
-        /// <summary>
-        /// The change was rejected (validation) or a registration failed:
-        /// the previous settings and registrations are kept, and nothing
-        /// was persisted. <see cref="SettingsApplyResult.Message"/> carries
-        /// the user-facing explanation.
-        /// </summary>
-        Rejected
-    }
-
-    /// <summary>
-    /// The result of <see cref="ApplySettings"/>; <see cref="Message"/>
-    /// carries the user-facing explanation of a rejection.
-    /// </summary>
-    public sealed record SettingsApplyResult(SettingsApplyOutcome Outcome, string? Message);
-
     /// <summary>
     /// Transactionally applies the settings the user chose in the settings
     /// window: the change is validated first (hotkey conflicts between the
@@ -1043,46 +1080,41 @@ public partial class App : Application
     /// Any failure restores the operational state the application had
     /// before the attempt and persists nothing, so a failed change can
     /// never leave a partial configuration or an orphan registration
-    /// behind. Call on the UI thread.
+    /// behind. A settings file that cannot be replaced safely refuses the
+    /// change before anything is touched. Call on the UI thread.
     /// </summary>
-    public SettingsApplyResult ApplySettings(AppSettings pending)
+    public SettingsApplyResult ApplySettings(
+        SettingsEdit edit,
+        SettingsSaveKind kind = SettingsSaveKind.Explicit)
     {
-        ArgumentNullException.ThrowIfNull(pending);
+        ArgumentNullException.ThrowIfNull(edit);
 
-        // 1) Validate before touching anything: a conflicting combination
-        // would make one shortcut fire two actions, and the automatic
-        // policy without a usable folder would fail on every save. Only
-        // the hotkeys that will be active in the destination mode
-        // participate in the check: in direct mode the direct slots check
-        // against each other (the traditional capture hotkey is not
-        // registered, so its saved combination does not block a direct
-        // slot); in traditional mode the capture hotkey stands alone (the
-        // direct slots are not registered), so a combination saved in
-        // both modes is valid in both.
-        var conflicts = HotkeyTransaction.FindConflicts(pending);
-
-        if (conflicts.Count > 0)
+        // Validate before touching anything.
+        if (SettingsValidation.FindProblem(edit.Pending, Directory.Exists) is { } problem)
         {
-            return new SettingsApplyResult(
-                SettingsApplyOutcome.Rejected,
-                $"Dois atalhos usam a mesma combinação: {string.Join(", ", conflicts.Select(c => c.DisplayString))}.\n" +
-                "Escolha combinações diferentes para aplicar as alterações.");
+            return new SettingsApplyResult(SettingsApplyOutcome.Rejected, problem);
         }
 
-        if (pending.DirectSavePolicy == ImageSavePolicy.Automatic
-            && (string.IsNullOrWhiteSpace(pending.DirectSaveFolder) || !Directory.Exists(pending.DirectSaveFolder)))
-        {
-            return new SettingsApplyResult(
-                SettingsApplyOutcome.Rejected,
-                "A política de salvamento automático exige uma pasta de destino válida.\n" +
-                "Escolha uma pasta existente ou use a política manual.");
-        }
+        var result = _session.Apply(edit, kind, ActivateSettings);
+        FrozenOverlaySession.Trace($"Settings: apply outcome {result.Outcome}");
+        return result;
+    }
 
-        // 2) Snapshot of the operational state, for the rollback.
+    /// <summary>
+    /// Registers the hotkeys of the new settings. Returns null, or — having
+    /// restored the registrations that were active before — the
+    /// explanation of the failure.
+    /// </summary>
+    private string? ActivateSettings(AppSettings pending)
+    {
+        // The registrations below work on the live ones.
+        _hotkeyRecording?.EndNow();
+
+        // 1) Snapshot of the operational state, for the rollback.
         var beforeDirect = CurrentDirectState();
         var beforeCapture = _captureHotkey?.Active;
 
-        // 3) Release the direct-mode registrations the destination state
+        // 2) Release the direct-mode registrations the destination state
         // does not want, before the capture side runs: RegisterHotKey
         // refuses a combination that any live registration of the
         // process already holds, so a direct slot that is about to go
@@ -1092,13 +1124,13 @@ public partial class App : Application
         // first, the direct-to-traditional switch with a shared
         // combination would fail against the process's own registration
         // and roll back for no external reason. Unregistering cannot
-        // fail; the rollback in step 6 restores the released slots.
+        // fail; the rollback in step 5 restores the released slots.
         DirectHotkeyApplier.Release(
             pending,
             beforeDirect,
             slot => _hotkey?.Unregister(slot));
 
-        // 4) The capture hotkey follows the mode (see
+        // 3) The capture hotkey follows the mode (see
         // HotkeyTransaction.PlanCapture): direct mode unregisters it (the
         // saved combination stays in the settings and becomes free for a
         // direct slot); traditional mode registers the combination when it
@@ -1106,20 +1138,20 @@ public partial class App : Application
         // held a pending direct mode the registration is already
         // suspended, so the direct-mode plan is a no-op; unregistering
         // cannot fail, and a failed registration is rolled back with the
-        // snapshot taken in step 2, and in direct mode that snapshot has
+        // snapshot taken in step 1, and in direct mode that snapshot has
         // no capture registration, so the recovery chain can never bring
         // the traditional hotkey back while the mode is on.
         var captureOk = _captureHotkey is { } captureCoordinator
-            ? captureCoordinator.ApplyPlan(_settings, pending)
+            ? captureCoordinator.ApplyPlan(CurrentSettings, pending)
             : true;
         PublishOcrState();
 
-        // 5) The direct-mode registrations: disabled mode unregisters every
+        // 4) The direct-mode registrations: disabled mode unregisters every
         // slot (the configured combinations are preserved in the settings);
         // enabled mode registers only the configured combinations. The slots
-        // step 3 released are already off (re-releasing them is a no-op),
+        // step 2 released are already off (re-releasing them is a no-op),
         // and in the other direction the capture hotkey is suspended by
-        // step 4 before any direct slot is registered — so a registration
+        // step 3 before any direct slot is registered — so a registration
         // here can never collide with the process's own other family.
         var direct = DirectHotkeyApplier.Apply(
             pending,
@@ -1127,14 +1159,10 @@ public partial class App : Application
             (slot, combination) => TryRegisterDirectHotkey(slot, combination),
             slot => _hotkey?.Unregister(slot));
 
-        // 6) Commit, or roll the whole transaction back.
+        // 5) Done, or roll everything back.
         if (captureOk && direct.Succeeded)
         {
-            CommitSettings(pending);
-
-            return _settings.TrySave()
-                ? new SettingsApplyResult(SettingsApplyOutcome.Applied, null)
-                : new SettingsApplyResult(SettingsApplyOutcome.SaveFailed, null);
+            return null;
         }
 
         // A failure anywhere in the transaction: the direct slots and the
@@ -1147,35 +1175,64 @@ public partial class App : Application
         _captureHotkey?.Restore(beforeCapture);
         PublishOcrState();
 
-        var message = !direct.Succeeded && direct.FailureMessage is { } failed
-            ? $"A combinação {failed} não pôde ser registrada. Outro aplicativo pode já estar usando essa combinação.\n\n" +
+        return !direct.Succeeded && direct.FailureMessage is { } failed
+            ? $"A combinação {failed} não pôde ser registrada. Outro aplicativo pode já estar usando essa combinação.\n" +
               "As configurações anteriores continuam ativas."
-            : "O novo atalho de captura não pôde ser registrado. Outro aplicativo pode já estar usando essa combinação.\n\n" +
+            : "O novo atalho de captura não pôde ser registrado. Outro aplicativo pode já estar usando essa combinação.\n" +
               "As configurações anteriores continuam ativas.";
+    }
 
-        return new SettingsApplyResult(SettingsApplyOutcome.Rejected, message);
+    private void ResumeHotkeys()
+    {
+        var lost = _hotkey?.Resume() ?? Array.Empty<int>();
+        if (lost.Contains(HotkeySlots.Capture))
+        {
+            // Another application took it while it was suspended: the
+            // usual recovery decides what becomes active.
+            _captureHotkey?.Restore(null);
+            _captureHotkey?.SyncWithCommittedMode(CurrentSettings);
+        }
+
+        if (lost.Count > 0)
+        {
+            PublishOcrState();
+            _settingsWindow?.RefreshState();
+        }
+    }
+
+    private static void RunLater(Action action)
+    {
+        var timer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
+        timer.Tick += (_, _) =>
+        {
+            timer.Stop();
+            action();
+        };
+        timer.Start();
     }
 
     /// <summary>
-    /// Copies the committed settings into the application's live settings
-    /// and applies the theme when it changed. Only called when the whole
-    /// transaction succeeded, so a rejected change never re-skins the
-    /// application.
+    /// The settings window started or stopped recording a combination.
     /// </summary>
-    private void CommitSettings(AppSettings pending)
+    private void HotkeyRecordingChanged(bool recording)
     {
-        var themeChanged = pending.ThemePreference != _settings.ThemePreference;
+        if (recording)
+        {
+            _hotkeyRecording?.Begin();
+        }
+        else
+        {
+            _hotkeyRecording?.End();
+        }
+    }
 
-        _settings.CaptureHotkey = pending.CaptureHotkey;
-        _settings.FirstRunPresented = pending.FirstRunPresented;
-        _settings.ThemePreference = pending.ThemePreference;
-        _settings.DirectModeEnabled = pending.DirectModeEnabled;
-        _settings.DirectCopyImageHotkey = pending.DirectCopyImageHotkey;
-        _settings.DirectCopyTextHotkey = pending.DirectCopyTextHotkey;
-        _settings.DirectSaveImageHotkey = pending.DirectSaveImageHotkey;
-        _settings.DirectSavePolicy = pending.DirectSavePolicy;
-        _settings.DirectSaveFolder = pending.DirectSaveFolder;
-
+    /// <summary>
+    /// New settings are in force: the views and the theme follow. Only
+    /// raised when the whole transaction succeeded, so a rejected change
+    /// never re-skins the application.
+    /// </summary>
+    private void OnSettingsChanged(AppSettings before, AppSettings after)
+    {
         // The committed mode just changed: the tray menu's "Capturar" item
         // and the tooltip follow it right away (no restart needed) —
         // saving is the only way the committed mode or the direct slots
@@ -1183,12 +1240,14 @@ public partial class App : Application
         UpdateTrayCaptureItem();
         UpdateTrayTooltip();
 
-        if (themeChanged)
+        if (after.ThemePreference != before.ThemePreference)
         {
             // The single, centralized way to change the theme: the windows
             // that consume the shared tokens update without a restart.
-            _themeService.Apply(pending.ThemePreference);
+            _themeService.Apply(after.ThemePreference);
         }
+
+        _settingsWindow?.RefreshState();
     }
 
     /// <summary>
@@ -1202,8 +1261,9 @@ public partial class App : Application
     /// </summary>
     internal void SettingsWindowPendingDirectModeChanged(bool pendingDirectMode)
     {
+        _hotkeyRecording?.EndNow();
         _settingsPendingDirectMode = pendingDirectMode;
-        _captureHotkey?.ApplyPendingMode(_settings, pendingDirectMode);
+        _captureHotkey?.ApplyPendingMode(CurrentSettings, pendingDirectMode);
         UpdateTrayCaptureItem();
         PublishOcrState();
     }
@@ -1218,8 +1278,9 @@ public partial class App : Application
     /// </summary>
     internal void SettingsWindowClosed()
     {
+        _hotkeyRecording?.EndNow();
         _settingsPendingDirectMode = false;
-        _captureHotkey?.SyncWithCommittedMode(_settings);
+        _captureHotkey?.SyncWithCommittedMode(CurrentSettings);
         UpdateTrayCaptureItem();
         PublishOcrState();
     }
@@ -1287,7 +1348,7 @@ public partial class App : Application
         if (_trayMenu is { } menu)
         {
             menu.SetCaptureEnabled(HotkeyTransaction.TraditionalCaptureAllowed(
-                _settings.DirectModeEnabled, _settingsPendingDirectMode));
+                CurrentSettings.DirectModeEnabled, _settingsPendingDirectMode));
         }
     }
 
@@ -1313,10 +1374,10 @@ public partial class App : Application
         }
 
         var anySlotConfigured = HotkeySlots.Direct
-            .Any(slot => _settings.DirectSlot(slot) is not null);
+            .Any(slot => CurrentSettings.DirectSlot(slot) is not null);
 
         icon.Text = DirectModeStatus.TrayTooltip(
-            _settings.DirectModeEnabled,
+            CurrentSettings.DirectModeEnabled,
             anySlotConfigured,
             _lastConfirmation?.Message);
     }
@@ -1386,10 +1447,13 @@ public partial class App : Application
     {
         if (_settingsWindow is null)
         {
-            _settingsWindow = new SettingsWindow();
+            var edit = _session.BeginEdit();
+            _settingsWindow = new SettingsWindow(
+                edit, pending => ApplySettings(pending), HotkeyRecordingChanged);
             _settingsWindow.Closed += (_, _) =>
             {
                 _settingsWindow = null;
+                _session.EndEdit(edit);
                 SettingsWindowClosed();
             };
             _settingsWindow.Show();

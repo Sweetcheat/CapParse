@@ -58,12 +58,20 @@ public partial class FirstRunWindow : Window
     // partial change behind.
     public FirstRunModeChoice Choice { get; private set; } = FirstRunModeChoice.Deferred;
 
+    // Applies the direct mode and returns what really happened.
+    private readonly Func<string> _activateDirectMode;
+
     /// <param name="howToCapture">
     /// The line that tells the user how to start a capture, already
     /// adapted to the hotkey that is active at startup.
     /// </param>
-    public FirstRunWindow(string howToCapture)
+    /// <param name="activateDirectMode">
+    /// Applies the direct mode when it is chosen and returns the message
+    /// that describes the outcome, successful or not.
+    /// </param>
+    public FirstRunWindow(string howToCapture, Func<string> activateDirectMode)
     {
+        _activateDirectMode = activateDirectMode;
         InitializeComponent();
         HowToCaptureText.Text = howToCapture;
 
@@ -88,23 +96,22 @@ public partial class FirstRunWindow : Window
         => ChooseAndClose(FirstRunModeChoice.Traditional);
 
     private void DirectButton_Click(object sender, RoutedEventArgs e)
-        => ShowDirectConfirmation();
+        => ActivateDirectMode();
 
     private void DeferButton_Click(object sender, RoutedEventArgs e)
         => ChooseAndClose(FirstRunModeChoice.Deferred);
 
     /// <summary>
-    /// Choosing the direct mode does not close the window on the spot:
-    /// the choice card is replaced by the confirmation card, so the user
-    /// sees the activation acknowledged before the window closes (the tray
-    /// balloon that reports the same fact is fire-and-forget and easy to
-    /// miss). The choice is recorded right away, so closing the window in
-    /// the confirmation state (the "Fechar" button or the close button)
-    /// applies exactly the mode that was chosen.
+    /// Choosing the direct mode applies it right away, and does not close
+    /// the window: the choice card is replaced by the outcome, so the user
+    /// sees what really happened (the tray balloon that reports the same
+    /// fact is fire-and-forget and easy to miss). Nothing is announced
+    /// before the mode was applied, and closing the window applies nothing.
     /// </summary>
-    private void ShowDirectConfirmation()
+    private void ActivateDirectMode()
     {
         Choice = FirstRunModeChoice.Direct;
+        DirectConfirmationMessage.Text = _activateDirectMode();
         ChoiceCard.Visibility = Visibility.Collapsed;
         DirectConfirmationCard.Visibility = Visibility.Visible;
         CloseButton.Focus();

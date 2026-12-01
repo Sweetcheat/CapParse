@@ -1,6 +1,3 @@
-using System.IO;
-using System.Text.Json;
-
 namespace CapParse.Configuration;
 
 /// <summary>
@@ -9,21 +6,11 @@ namespace CapParse.Configuration;
 /// application data folder (<c>%LOCALAPPDATA%\CapParse\settings.json</c>).
 /// The file contains no personal data and no captured content.
 ///
-/// Loading never throws: a missing file, an unreadable file, a file that
-/// does not parse, or a file with an invalid value all yield the default
-/// settings, and the file itself is never modified by loading. Saving is
-/// atomic (a temporary file is written first and then moved over the
-/// target), so a failure can never leave a half-written file behind.
+/// This class is only the values: their format belongs to
+/// <see cref="SettingsDocument"/>, and the file to <see cref="SettingsStore"/>.
 /// </summary>
 public sealed class AppSettings
 {
-    private const int SupportedVersion = 1;
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        WriteIndented = true
-    };
-
     public AppSettings()
     {
     }
@@ -44,9 +31,8 @@ public sealed class AppSettings
     /// or legacy file — one written before the preference existed — reads
     /// as <see cref="ThemePreference.System"/>, which is the only reading
     /// that does not change the appearance of an upgrading user. An
-    /// invalid persisted value falls back to the same default (see
-    /// <see cref="ParseThemePreference">); it never invalidates the rest
-    /// of the file. Not personal data.
+    /// invalid persisted value falls back to the same default; it never
+    /// invalidates the rest of the file. Not personal data.
     /// </summary>
     public ThemePreference ThemePreference { get; set; } = ThemePreference.System;
 
@@ -81,9 +67,8 @@ public sealed class AppSettings
     /// default for missing and legacy files) or write to
     /// <see cref="DirectSaveFolder"/> (<see cref="ImageSavePolicy.Automatic").
     /// An invalid persisted value falls back to
-    /// <see cref="ImageSavePolicy.Manual"/> (see
-    /// <see cref="ParseSavePolicy">); it never invalidates the rest of the
-    /// file.
+    /// <see cref="ImageSavePolicy.Manual"/>; it never invalidates the rest of
+    /// the file.
     /// </summary>
     public ImageSavePolicy DirectSavePolicy { get; set; } = ImageSavePolicy.Manual;
 
@@ -96,185 +81,41 @@ public sealed class AppSettings
     /// </summary>
     public string DirectSaveFolder { get; set; } = string.Empty;
 
-    /// <summary>The settings file location: <c>%LOCALAPPDATA%\CapParse\settings.json</c>.</summary>
-    public static string DefaultSettingsPath
-        => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "CapParse", "settings.json");
-
-    /// <summary>Loads the settings from the default location (defaults when the file is missing or invalid).</summary>
-    public static AppSettings Load() => Load(DefaultSettingsPath);
-
-    /// <summary>
-    /// Loads the settings from the given file. A missing, unreadable,
-    /// unparsable or invalid file yields the default settings and never
-    /// throws; the file is never modified by loading.
-    /// </summary>
-    public static AppSettings Load(string path)
-    {
-        try
-        {
-            if (!File.Exists(path))
-            {
-                return new AppSettings();
-            }
-
-            var file = JsonSerializer.Deserialize<SettingsFile>(File.ReadAllText(path), JsonOptions);
-            if (file is null
-                || file.Version != SupportedVersion
-                || file.CaptureHotkey is not { } hotkey
-                || !hotkey.IsValid)
-            {
-                return new AppSettings();
-            }
-
-            return new AppSettings
-            {
-                CaptureHotkey = hotkey,
-                // Absent in a legacy file: the JSON default (false) is the
-                // correct first-run reading.
-                FirstRunPresented = file.FirstRunPresented,
-                ThemePreference = ParseThemePreference(file.ThemePreference),
-                // Each direct-mode field is parsed leniently on its own, like the
-                // theme preference: a corrupted field degrades to its safe
-                // default (mode off, slot unset, manual policy) without
-                // invalidating the rest of the file.
-                DirectModeEnabled = file.DirectModeEnabled,
-                DirectCopyImageHotkey = ValidHotkey(file.DirectCopyImageHotkey),
-                DirectCopyTextHotkey = ValidHotkey(file.DirectCopyTextHotkey),
-                DirectSaveImageHotkey = ValidHotkey(file.DirectSaveImageHotkey),
-                DirectSavePolicy = ParseSavePolicy(file.DirectSavePolicy),
-                DirectSaveFolder = file.DirectSaveFolder ?? string.Empty
-            };
-        }
-        catch
-        {
-            // A corrupted or unreadable file must never prevent the
-            // application from starting: fall back to the defaults and
-            // leave the file untouched (a later valid save rewrites it).
-            return new AppSettings();
-        }
-    }
-
-    /// <summary>Saves the settings to the default location. Returns false, without throwing, when the file cannot be written.</summary>
-    public bool TrySave() => TrySave(DefaultSettingsPath);
-
-    /// <summary>
-    /// Saves the settings to the given file, atomically. Returns false,
-    /// without throwing, when the file cannot be written (permissions,
-    /// disk): the settings simply stay at their current value.
-    /// </summary>
-    public bool TrySave(string path)
-    {
-        try
-        {
-            var directory = Path.GetDirectoryName(path);
-            if (!string.IsNullOrEmpty(directory))
-            {
-                Directory.CreateDirectory(directory);
-            }
-
-            var file = new SettingsFile
-            {
-                Version = SupportedVersion,
-                CaptureHotkey = CaptureHotkey,
-                FirstRunPresented = FirstRunPresented,
-                ThemePreference = ThemePreference.ToString().ToLowerInvariant(),
-                DirectModeEnabled = DirectModeEnabled,
-                DirectCopyImageHotkey = DirectCopyImageHotkey,
-                DirectCopyTextHotkey = DirectCopyTextHotkey,
-                DirectSaveImageHotkey = DirectSaveImageHotkey,
-                DirectSavePolicy = DirectSavePolicy.ToString().ToLowerInvariant(),
-                DirectSaveFolder = DirectSaveFolder
-            };
-
-            var temporary = path + ".tmp";
-            File.WriteAllText(temporary, JsonSerializer.Serialize(file, JsonOptions));
-            File.Move(temporary, path, overwrite: true);
-            return true;
-        }
-        catch
-        {
-            // A failure to write must not crash the application.
-            return false;
-        }
-    }
-
-    /// <summary>
-    /// Parses the persisted theme preference leniently: absent (a legacy
-    /// file) means <see cref="ThemePreference.System"/>; "system",
-    /// "light" and "dark" (case-insensitive, surrounding whitespace
-    /// ignored) map to the matching preference; any other value is
-    /// corrupted and falls back to <see cref="ThemePreference.System"/>
-    /// on its own, so the hotkey and the first-run flag survive a bad
-    /// theme value.
-    /// </summary>
-    internal static ThemePreference ParseThemePreference(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return ThemePreference.System;
-        }
-
-        return raw.Trim().ToLowerInvariant() switch
-        {
-            "system" => ThemePreference.System,
-            "light" => ThemePreference.Light,
-            "dark" => ThemePreference.Dark,
-            _ => ThemePreference.System
-        };
-    }
-
-    /// <summary>
-    /// Parses the persisted save policy leniently: absent (a legacy file)
-    /// means <see cref="ImageSavePolicy.Manual"/>, the only policy that
-    /// needs no folder; "manual" and "automatic" (case-insensitive,
-    /// surrounding whitespace ignored) map to the matching policy; any
-    /// other value is corrupted and falls back to
-    /// <see cref="ImageSavePolicy.Manual"/> on its own, so the hotkeys and
-    /// the rest of the file survive a bad policy value.
-    /// </summary>
-    internal static ImageSavePolicy ParseSavePolicy(string? raw)
-    {
-        if (string.IsNullOrWhiteSpace(raw))
-        {
-            return ImageSavePolicy.Manual;
-        }
-
-        return raw.Trim().ToLowerInvariant() switch
-        {
-            "automatic" => ImageSavePolicy.Automatic,
-            _ => ImageSavePolicy.Manual
-        };
-    }
-
-    /// <summary>
-    /// A persisted direct-mode hotkey is kept only when it is valid: a
-    /// missing (unset slot) or corrupted value reads as "not configured",
-    /// so a legacy or corrupted file can never register a hotkey the user
-    /// did not set.
-    /// </summary>
-    private static HotkeySetting? ValidHotkey(HotkeySetting? setting)
-        => setting is { } hotkey && hotkey.IsValid ? hotkey : null;
-
     /// <summary>
     /// A full copy of the current values: the settings window edits a
     /// clone (the pending change) and commits it to the application only
     /// when the user saves, so canceling can never modify the active
     /// configuration.
     /// </summary>
-    public AppSettings Clone() => new()
+    public AppSettings Clone()
     {
-        CaptureHotkey = CaptureHotkey,
-        FirstRunPresented = FirstRunPresented,
-        ThemePreference = ThemePreference,
-        DirectModeEnabled = DirectModeEnabled,
-        DirectCopyImageHotkey = DirectCopyImageHotkey,
-        DirectCopyTextHotkey = DirectCopyTextHotkey,
-        DirectSaveImageHotkey = DirectSaveImageHotkey,
-        DirectSavePolicy = DirectSavePolicy,
-        DirectSaveFolder = DirectSaveFolder
-    };
+        var clone = new AppSettings();
+        foreach (var field in SettingsDocument.Fields)
+        {
+            field.Copy(this, clone);
+        }
+
+        return clone;
+    }
+
+    /// <summary>True when every value is the same.</summary>
+    internal bool HasSameValues(AppSettings other)
+        => SettingsDocument.Fields.All(field => field.SameValue(this, other));
+
+    /// <summary>
+    /// Applies to <paramref name="theirs"/> the values that
+    /// <paramref name="mine"/> changed since <paramref name="basis"/>.
+    /// </summary>
+    internal static AppSettings Merge(AppSettings basis, AppSettings mine, AppSettings theirs)
+    {
+        var merged = theirs.Clone();
+        foreach (var field in SettingsDocument.Fields.Where(field => !field.SameValue(basis, mine)))
+        {
+            field.Copy(mine, merged);
+        }
+
+        return merged;
+    }
 
     /// <summary>
     /// The configured direct-mode hotkey of <paramref name="slot"/> (null
@@ -313,29 +154,5 @@ public sealed class AppSettings
             default:
                 throw new ArgumentOutOfRangeException(nameof(slot));
         }
-    }
-
-    /// <summary>The on-disk representation of the settings file.</summary>
-    private sealed class SettingsFile
-    {
-        public int Version { get; set; }
-
-        public HotkeySetting? CaptureHotkey { get; set; }
-
-        public bool FirstRunPresented { get; set; }
-
-        public string? ThemePreference { get; set; }
-
-        public bool DirectModeEnabled { get; set; }
-
-        public HotkeySetting? DirectCopyImageHotkey { get; set; }
-
-        public HotkeySetting? DirectCopyTextHotkey { get; set; }
-
-        public HotkeySetting? DirectSaveImageHotkey { get; set; }
-
-        public string? DirectSavePolicy { get; set; }
-
-        public string? DirectSaveFolder { get; set; }
     }
 }
