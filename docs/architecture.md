@@ -588,6 +588,8 @@ Regras:
 - O hotkey tradicional e o item "Capturar" da bandeja compartilham o único ponto de entrada da captura tradicional, guardado pela função pura `HotkeyTransaction.TraditionalCaptureAllowed` (modo comitado × modo pendente da janela de configurações aberta): enquanto o Modo Direto está em vigor (comitado ou pendente), nenhuma origem de gatilho — `WM_HOTKEY` antigo enfileirado, registro que não deveria existir, clique no menu — inicia uma captura tradicional. A desregistração suspende a combinação imediatamente enquanto a janela de configurações segura um modo direto pendente (duração do mapeamento), e a restaura ao fechar (`CaptureHotkeyCoordinator`).
 - Uma falha de `RegisterHotKey` (combinação em uso por outro aplicativo — ou por outro id do próprio processo) nunca deixa o id em estado meio-aplicado: o id mantém a combinação anterior (ou fica desregistrado). A combinação configurada é preservada nas configurações e a falha é reportada com mensagem amigável.
 - O hotkey tradicional usa a cadeia de recuperação (solicitada → anterior ativo → padrão — `HotkeyRecovery`); as decisões de registro/desregistro de cada transação são funções puras em `Configuration/HotkeyTransaction` e `Configuration/DirectHotkeyApplier`, testáveis sem Windows.
+- No startup, `Configuration/StartupHotkeys` registra a família do modo comitado **sem nenhuma UI** e devolve no máximo um aviso; o `App` o mostra depois (ver §25, ciclo de vida).
+- O que os atalhos são agora é descrito por um único modelo, `Configuration/ShortcutStatus` (configurações comitadas + modo pendente da janela de configurações + registros vivos), calculado sob demanda por `App.Shortcuts`. A dica da `MainWindow`, o texto da primeira execução, a nota das Configurações, o item "Capturar" e o tooltip leem esse modelo; `App.ShortcutsChanged` avisa as views quando uma das entradas muda.
 
 A lógica de hotkey não deve conhecer a lógica de captura.
 
@@ -602,10 +604,14 @@ O CapParse permanece disponível na área de notificação do Windows.
 Menu (pt-BR):
 
 ```text
+Abrir CapParse
 Capturar
+Iniciar com o Windows   (marcado conforme o estado real no Windows)
 Configurações
 Sair
 ```
+
+"Abrir CapParse" chama `RestoreMainWindow`; "Iniciar com o Windows" chama o mesmo caminho da primeira execução (`StartWithWindows.Choose`), ver §29.1.
 
 Comportamento (implementado):
 
@@ -669,8 +675,9 @@ O V0.1 impede estados inválidos simples. Implementação atual:
 
 - **Captura:** a flag `_captureInFlight` no `App` bloqueia novos gatilhos enquanto uma tentativa está em andamento (incluindo a construção da sessão, que é assíncrona: `FrozenOverlaySession.CreateAsync` cede a UI thread entre as etapas em passes assíncronos do Dispatcher — `PumpDispatcherAsync`/`WaitForFirstRenderAsync`, sem nenhum bombeamento síncrono; um shutdown do Dispatcher aborta a construção, que fecha as janelas já criadas e executa o callback de fechamento). Falhas nunca deixam a aplicação bloqueada.
 - **OCR:** `OcrRunState` é o estado explícito das execuções — `Idle`, `Processing`, `Succeeded`, `NoText`, `Failed` — com ids de execução: apenas a execução mais recente pode completar, falhar ou cancelar o estado, então um reconhecimento obsoleto jamais sobrescreve um mais novo nem deixa a interface presa em `Processing`. O OCR das ações diretas (V0.3) percorre o mesmo núcleo: uma execução direta atualiza estado e histórico exatamente como qualquer captura, e uma execução superseded/cancelada permanece silenciosa em ambos os modos.
-- **Ações diretas (V0.3):** a guarda `_captureInFlight` é compartilhada pelo fluxo tradicional e pelas ações diretas — nenhuma segunda captura (de qualquer espécie) inicia enquanto uma está em andamento; o feedback das ações diretas usa o canal discreto da bandeja (nunca uma janela), e uma notificação que não pode ser exibida (ex.: encerramento) é descartada, nunca falha.
+- **Ações diretas (V0.3):** a guarda `_captureInFlight` é compartilhada pelo fluxo tradicional e pelas ações diretas — nenhuma segunda captura (de qualquer espécie) inicia enquanto uma está em andamento; o feedback das ações diretas usa o toast próprio do aplicativo (§73 de `development.md`; nunca uma janela modal), e uma notificação que não pode ser exibida (ex.: encerramento) é descartada, nunca falha.
 - **Histórico:** `OcrHistory` guarda, em memória e por sessão, os resultados reconhecidos (mais recente primeiro, com limite de entradas); apenas execuções que completam validamente gravam entrada.
+- **Ciclo de vida:** `AppLifecycle` (`Starting → Running → ShuttingDown`). `ShuttingDown` é final e marcado no **pedido** de encerramento (item "Sair", falha do mutex, ou `OnExit` quando o encerramento veio de outro caminho), porque `Dispatcher.HasShutdownStarted` só fica verdadeiro depois de `OnExit`. A partir daí nenhuma etapa registra atalhos, inicia captura, abre janela ou mostra mensagem. O fim do startup é `StartupSequence`: registrar (sem UI) → publicar os atalhos → no máximo um aviso modal → parar se o encerramento foi pedido durante o aviso → primeira execução → `Running`. Ordem completa: leitura das settings (construtor) → `LaunchPlan` → mutex → reconciliação da entrada de inicialização do Windows (§29.1) → `OnExplicitShutdown` → tema → runner → `MainWindow` (mostrada só em lançamento manual) → bandeja → `StartupSequence`.
 
 Não criar uma máquina de estados complexa.
 
@@ -775,6 +782,8 @@ Não criar dezenas de opções de configuração.
 - `HotkeyRecording` — suspende os atalhos do próprio aplicativo enquanto uma combinação é gravada e os devolve quando as teclas são soltas;
 - `SettingsValidation` — o que torna as configurações pendentes inaceitáveis, decidido só ao salvar (a gravação de uma combinação não depende das outras);
 - `DirectModeStatus` — o modelo de estado pequeno do Modo Direto na janela de configurações (mensagem de status e aviso por slot — funções puras);
+- `ShortcutStatus` — os atalhos em vigor e os textos que os descrevem (§22); `StartupHotkeys` — o registro do startup, sem UI;
+- `FirstRunMode` — aplica o modo escolhido na primeira execução pela transação das configurações (o Tradicional desliga um Modo Direto que o arquivo já tenha);
 - `ImageSavePolicy` — a política de salvamento da ação direta "salvar imagem" (manual = diálogo a cada ação; automático = pasta configurada);
 - `AppSettings` — só os valores. **Cada campo tem fallback próprio**: um arquivo legado lê o Modo Direto desativado, slots não configurados, política manual e pasta vazia, de modo que uma atualização nunca ativa o Modo Direto; um valor não reconhecido degrada apenas a si mesmo;
 - `SettingsDocument` — o formato: bytes ↔ configurações, sem disco. Um único registro de campos (`Fields`) rege leitura, escrita, cópia, comparação e fusão. Escrever **edita o documento anterior**: propriedades desconhecidas e valores não alterados são mantidos. Texto malformado, nomes repetidos (em qualquer nível) e escapes inválidos tornam o documento inválido, em vez de serem lidos com perda;
@@ -812,11 +821,22 @@ DirectCopyTextHotkey   — slot direto: OCR + copiar texto (null = não configur
 DirectSaveImageHotkey  — slot direto: salvar imagem (null = não configurado)
 DirectSavePolicy       — Manual (diálogo) / Automático (pasta)
 DirectSaveFolder       — a pasta da política automática (validada antes da aplicação)
+StartWithWindowsEnabled — a preferência de iniciar com o Windows (padrão false; a entrada real é do WindowsStartupManager)
 ```
 
 O arquivo contém somente combinações de teclas, flags e preferências — nenhum dado pessoal nem conteúdo capturado.
 
-A janela de configurações é **transacional** (V0.3): os controles editam apenas uma cópia pendente (clone); **Salvar** valida (conflitos de hotkey entre os slots ativos no modo de destino; a política automática exige uma pasta existente), aplica (hotkey de captura pela cadeia de recuperação, slots diretos, tema) e só então persiste; **Cancelar**/fechar descarta a pendência. Qualquer falha restaura o estado operacional anterior e não persiste nada (ver §22).
+A janela de configurações é **transacional** (V0.3): os controles editam apenas uma cópia pendente (clone); **Salvar** valida (conflitos de hotkey entre os slots ativos no modo de destino; a política automática exige uma pasta existente), aplica (hotkey de captura pela cadeia de recuperação, slots diretos, entrada de inicialização do Windows, tema) e só então persiste; **Cancelar**/fechar descarta a pendência. Qualquer falha restaura o estado operacional anterior e não persiste nada (ver §22).
+
+## 29.1 Inicialização com o Windows
+
+- **Três estados distintos:** a preferência do usuário (`AppSettings.StartWithWindowsEnabled`, dono `SettingsSession`/`SettingsStore`); o que o Windows tem (`WindowsStartupManager.GetState()`: `NotRegistered`, `Registered`, `Stale`, `Unreadable`, `Unavailable`); e o resultado de cada sincronização (`StartupSyncResult`). A preferência nunca é tomada como prova de que a entrada existe; as views mostram o estado real.
+- **Mecanismo:** `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`, valor `CapParse` (`Platform/RunKeyStartupRegistry`), sem privilégios de administrador. Comando: `"<Environment.ProcessPath>" --autostart`, entre aspas (caminhos com espaços), sem depender do diretório de trabalho. Executável inválido (desconhecido, relativo, não `.exe`, `dotnet.exe`, inexistente, com aspas) nunca é registrado. Só o valor `CapParse` é lido, escrito ou removido; a operação é idempotente (sem escrita quando já está certa); uma entrada obsoleta é substituída no mesmo valor (nunca duplicada); toda escrita é relida e, se não confere, desfeita.
+- **Transação:** a entrada muda no `ActivateSettings`, **depois** de a gravação ter sido preparada (`SettingsSession.Apply`: arquivo que não pode ser substituído recusa antes de qualquer efeito) e **depois** dos atalhos. Preferência alterada que o Windows não aceita rejeita a alteração inteira (atalhos restaurados, arquivo intocado). Preferência inalterada nunca bloqueia um salvamento: só uma tentativa silenciosa de reparar a entrada. Falha só na escrita do arquivo: vale para a sessão (regra existente) e o próximo início devolve a entrada ao que o arquivo diz.
+- **Reconciliação no início:** só com o arquivo lido por inteiro (`Loaded`), a entrada segue a preferência: executável movido/atualizado é registrado de novo; entrada não desejada é removida. Com padrões (arquivo ausente, inválido, inacessível ou parcialmente compreendido) nada é alterado.
+- **Escolhas diretas** (bandeja, primeira execução): `StartWithWindows.Choose` — pela transação quando a preferência muda (gravação automática), só a entrada quando a preferência já diz o mesmo; o resultado traz o estado real.
+- **Lançamento pelo Windows:** `LaunchPlan` reconhece `--autostart`: sem `MainWindow.Show()`, sem primeira execução (não é marcada como mostrada), sem modal (o aviso de atalho espera a janela principal; uma segunda instância sai em silêncio). Bandeja, atalhos e configurações iniciam como num lançamento manual.
+- **Debug isolado:** `StartupRegistryFactory` — Release usa o `Run` real; Debug com perfil isolado usa `IsolatedStartupRegistry` (arquivo `startup-registry.txt` no perfil); Debug sem perfil isolado não tem lista (`Unavailable`), então uma cópia de desenvolvimento nunca é registrada no Windows. Testes usam um `Run` falso em memória; nenhum teste abre o Registro.
 
 ---
 
@@ -1147,26 +1167,27 @@ Não construir o CapParse inteiro antecipadamente.
 
 # 44. Estado da implementação (verificado)
 
-Seção de continuidade: o que realmente existe no código versus o que este documento apenas descreve como alvo. Atualizada na consolidação documental pós-M11 (2026-10; detalhes, evidências e histórico em `development.md`, seção 50).
+Seção de continuidade: o que realmente existe no código versus o que este documento apenas descreve como alvo. Atualizada na consolidação documental pós-M11 (2026-10) e revista na Missão 08 (2026-12-02); detalhes, evidências e histórico em `development.md` (§50, §79, §80). A árvore abaixo lista os componentes principais, não todos os arquivos.
 
 ## 44.1 Componentes existentes
 
 ```text
 src/CapParse/
-├── App.xaml.cs            tray (WinForms NotifyIcon), hotkey (a partir da
-│                          configuração persistida), StartCapture (assíncrono a
-│                          partir da construção do overlay, M14),
-│                          ApplyCaptureHotkey/SaveSettings, OcrCoordinator/
-│                          OcrRunState/OcrHistory, SingleInstanceGuard,
-│                          Restauração da janela principal, apresentação de
-│                          primeira execução (M14), mensagens pt-BR
-├── SettingsWindow.xaml(.cs)  janela de configurações (M13): atalho de
-│                          captura — visualizar, gravar, validar, cancelar,
-│                          salvar, restaurar padrão
-├── FirstRunWindow.xaml(.cs)  apresentação curta de primeira execução (M14,
-│                          `ui.md` §23): o que o app faz, como capturar
-│                          (hotkey ativa + bandeja), o que acontece após a
-│                          seleção; dispensável, um botão "Começar"
+├── App.xaml.cs            composição e ciclo de vida (OnStartup/OnExit),
+│                          tray (WinForms NotifyIcon + TrayMenu), hotkeys,
+│                          StartCapture (tradicional e ações diretas),
+│                          núcleo de OCR compartilhado, ApplySettings
+│                          (transação), toast, apresentação de primeira
+│                          execução, Shortcuts/ShortcutsChanged
+├── AppLifecycle.cs        AppLifecycle (Starting/Running/ShuttingDown) e
+│                          StartupSequence (fim do startup)
+├── SettingsWindow.xaml(.cs)  janela de configurações transacional: atalho
+│                          de captura, Modo Direto (3 slots, política de
+│                          salvamento), tema
+├── FirstRunWindow.xaml(.cs)  apresentação de primeira execução (`ui.md` §23):
+│                          o que o app faz, como capturar (ShortcutStatus) e a
+│                          escolha Tradicional / Direto / Agora não, com o
+│                          cartão do resultado real
 ├── MainWindow.xaml(.cs)   janela principal = view do resultado: status,
 │                          barra de progresso (indeterminada, apenas em
 │                          Processing, M14), texto reconhecido, Copiar texto /
@@ -1186,8 +1207,11 @@ src/CapParse/
 │                          síncrono do Dispatcher, M14)
 │   ├── MonitorOverlayWindow.cs  janela de overlay por monitor
 │   ├── MonitorGeometry.cs       geometria dos monitores em coords. físicas
-│   ├── ITextClipboard.cs        seam de clipboard de texto (WpfTextClipboard)
+│   ├── Win32TextClipboard.cs    canal único de texto (CF_UNICODETEXT via Win32)
 │   ├── OcrTextCopier.cs         copia o texto reconhecido (nunca vazio)
+│   ├── DirectActionRunner.cs    ações do Modo Direto
+│   ├── CaptureToastWindow.cs    toast próprio (apresentação única do resultado)
+│   ├── TrayMenu.cs              menu da bandeja e estado do item "Capturar"
 │   ├── IImageClipboard.cs       seam de clipboard de imagem (WpfImageClipboard)
 │   ├── CropImageCopier.cs       crop → BitmapSource Bgra32 congelado c/ DPI → clipboard
 │   ├── ICropImageSaveDialog.cs  seam do diálogo de salvar (WpfCropImageSaveDialog)
@@ -1196,6 +1220,7 @@ src/CapParse/
 │   ├── GlobalHotkey.cs        RegisterHotkey (registra a combinação
 │   │                          configurada; Re-register libera a anterior)
 │   ├── MonitorDiscovery.cs    EnumDisplayMonitors + DPI + GetEffectiveDpiForSelection
+│   ├── StartupRegistry.cs     IStartupRegistry: Run (HKCU) real; arquivo do perfil isolado (só Debug)
 │   └── SingleInstanceGuard.cs mutex de instância única (CapParse.SingleInstance.v1)
 ├── Configuration/
 │   ├── HotkeySetting.cs       valor persistido (modificadores + tecla virtual),
@@ -1209,6 +1234,13 @@ src/CapParse/
 │   ├── SettingsLocation.cs    qual arquivo usar (perfil isolado só em Debug)
 │   ├── SettingsValidation.cs  validação das configurações ao salvar
 │   ├── HotkeyRecording.cs     suspensão dos atalhos durante a gravação
+│   ├── HotkeySlots.cs / HotkeyTransaction.cs / CaptureHotkeyCoordinator.cs /
+│   │   DirectHotkeyApplier.cs  ids, decisões por modo, registro e rollback
+│   ├── StartupHotkeys.cs      registro do startup, sem UI, no máximo um aviso
+│   ├── ShortcutStatus.cs      os atalhos em vigor e seus textos (fonte única)
+│   ├── FirstRunMode.cs        aplica a escolha da primeira execução
+│   ├── WindowsStartupManager.cs  dono da entrada de inicialização do Windows
+│   ├── StartWithWindows.cs    preferência × entrada: transação, reconciliação, escolhas
 │   └── SettingsNotice.cs      textos dos avisos
 └── OCR/
     ├── IOcrEngine.cs          contrato Image → OcrResult
@@ -1227,10 +1259,8 @@ Modelos: `models/v6/` no repositório (3 arquivos, SHA256 verificados) + classif
 
 ## 44.2 Documentado mas AINDA NÃO existente
 
-- atalhos pós-seleção para copiar/salvar imagem (`ui.md` §22 — as combinações propostas não são definitivas: precisam de validação ergonômica e de conflitos antes de serem implementadas e configuráveis);
-- refinamento visual geral além do que o M14 entregou (apresentação de primeira execução, `ui.md` §23; indicador de processamento, `ui.md` §9; diálogo de erro de captura com retry, `ui.md` §16).
-
-Esses componentes pertencem aos milestones M14–M15 (ver `development.md`). Não tratá-los como existentes.
+- As iniciativas de §45 (HDR, conversão para planilha) e os itens de "futuro" de `product.md`/`ui.md` §24.
+- Os atalhos pós-seleção (`ui.md` §22), a apresentação de primeira execução, o indicador de processamento e o diálogo de erro com retry, antes listados aqui, **existem** (Modo Direto V0.3 e M14).
 
 ---
 

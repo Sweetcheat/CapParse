@@ -812,6 +812,8 @@ The following are intentionally future work:
 
 Do not implement these unless the current task explicitly requests them.
 
+Note (2026-12): two items of this original list already exist in a limited form — copying the recognized text (result window and the direct mode's "OCR + copy text") and an in-memory, per-session OCR history. Extending them (persistent history, other text formats) is still future work.
+
 ---
 
 # 36. Working Style

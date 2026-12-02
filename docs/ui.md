@@ -124,15 +124,25 @@ There must not be two separate capture implementations. The shared entry point v
 
 Right-clicking the tray icon opens the context menu.
 
-Initial menu (pt-BR):
+Menu (pt-BR):
 
 ```text
+Abrir CapParse
 Capturar
 ────────────
+✓ Iniciar com o Windows
 Configurações
 ────────────
 Sair
 ```
+
+### Abrir CapParse
+
+Restores the main window, like the double click — the discoverable way back when the application started minimized with Windows.
+
+### Iniciar com o Windows
+
+Checked when Windows really starts this CapParse executable at sign-in (read from Windows, not assumed from the saved preference). A click asks for the opposite and applies it at once through the same settings transaction as the settings window (automatic save: a file with values that were not understood is not replaced; the settings window is the place for that). The check mark is updated from the real result; a failure keeps the previous state and is explained in a message. Disabled in a development copy that may not use the Windows startup list.
 
 ### Capturar
 
@@ -287,6 +297,13 @@ Rules:
 - **Copiar imagem** and **Salvar imagem** are enabled whenever a crop exists (including captures without recognized text) and disabled after a cancelled capture;
 - a new capture invalidates the previous result and image.
 
+Below the title, a hint tells how a capture can be started **with the shortcuts in force** (the applied settings and the live registrations — never an unsaved edit). It is current from the moment the window opens and follows every applied change, cancel and mode switch without a restart:
+
+- traditional mode with a registered hotkey: "Capture uma região ({atalho}) para reconhecer o texto.";
+- traditional mode with no registered hotkey: the tray menu ("Capture uma região pelo menu da bandeja …");
+- traditional mode while the open settings window holds an unsaved direct mode (the capture is paused): "A captura fica pausada enquanto o Modo Direto não for salvo ou cancelado nas Configurações.";
+- direct mode: the registered direct shortcuts and their actions ("Modo Direto: {atalho} — copiar imagem; …"), or a pointer to the settings when no shortcut is configured or none could be registered. It never points at the tray's "Capturar", which the direct mode disables.
+
 The exact visual layout may be refined (M14) to achieve a compact and polished result, without changing the behavior above.
 
 ---
@@ -367,10 +384,11 @@ The window (title "Configurações", opened from the tray menu or from the gear 
 
 The panes:
 
-1. **Atalho de captura:** the pending capture hotkey, with a note when the saved combination is unavailable (the active one is the default) or when no global hotkey could be registered at all (capture stays available through the tray menu), and a note when the pending value differs from the saved one. Actions: **Alterar atalho** (recording), **Restaurar padrão**.
+1. **Atalho de captura:** the pending capture hotkey, with a note when the saved combination is unavailable (the active one is the default) or when no global hotkey could be registered at all (capture stays available through the tray menu), and a note when the pending value differs from the saved one. In the direct mode the hotkey is unregistered by design, which is not reported as a failure: with the direct mode on in the window the note says the hotkey is off and its combination preserved; with the direct mode saved and the traditional mode pending, it says the hotkey will be registered when the traditional mode is saved. Actions: **Alterar atalho** (recording), **Restaurar padrão**.
 2. **Recording** (capture and direct slots): a dashed target area receives the keyboard focus and the user presses the combination. `Esc` cancels the recording (the previous pending value is kept). Invalid combinations (no Ctrl/Alt/Windows, or a key outside letters/digits/F1–F24) are rejected with an inline message and recording continues. A recorded combination is stored as a pending change, like every other edit. Any valid combination is accepted, including one another action has: whether they can coexist is decided only by "Salvar". While the target has the keyboard focus the application's own global hotkeys are suspended (Windows would otherwise consume a registered combination and run its action), and they come back once the recording ends and the keys are released.
 3. **Modo Direto:** the toggle enables/disables the direct mode (section 22). A dynamic status line tells the user the state of the pending configuration: with no slot configured it points to configuring at least one shortcut; with some configured it names the actions that still have no shortcut (a partial configuration is a valid state, never an error); with the three slots configured and registered it reports the configuration complete; with a registration failure it points at the per-slot warnings. The line is hidden while the mode is off. The three independent slots — **Copiar imagem**, **OCR + copiar texto**, **Salvar imagem** — each show their configured combination (or "Não configurado") with **Alterar** / **Limpar**. A slot shows a registration note only when the running application actually has the mode enabled, the slot configured in the saved settings, and the OS without that slot's registration — the note reflects the effective state, never the not-yet-saved pending edit, and it is cleared as soon as the combination registers (a new working combination removes the previous warning). Disabling the mode unregisters the direct hotkeys but preserves the stored combinations. **Política de salvamento** (Manual/Automático) and, with the automatic policy, the **pasta de salvamento automático** (chosen through the standard folder dialog; a missing folder blocks saving the settings).
-4. **Tema:** the pending theme preference (Sistema/Claro/Escuro); the selection is applied when the settings are saved.
+4. **Iniciar com o Windows:** a toggle ("Inicia automaticamente com o Windows, sempre minimizado na bandeja."), pending like every other edit: Windows is changed only by **Salvar**, and **Cancelar** leaves it as it was. A note shows what Windows really has when it differs from the saved preference (not in the startup list, pointing at another location, unreadable, or unavailable in a development copy — then the toggle is disabled). If Windows refuses the change, nothing is applied or saved and the window stays open with the reason.
+5. **Tema:** the pending theme preference (Sistema/Claro/Escuro); the selection is applied when the settings are saved.
 
 The traditional capture hotkey follows the mode: in the traditional mode it is registered with the configured combination; in the direct mode it is **not registered** — the saved combination is preserved in the settings (unregistering never deletes the preference) and becomes free to be assigned to one of the direct slots. Switching back to the traditional mode registers the saved combination again and unregisters the direct hotkeys; a launch that is already configured for the direct mode registers only the direct slots.
 
@@ -566,9 +584,15 @@ The combinations are **not predefined**: the slots start unset, and the user rec
 
 - **Modo Tradicional** — select a region, see the result and choose to copy or save manually. The recommended option for people starting out; it keeps the known CapParse behavior.
 - **Modo Direto** — select a region and the configured action runs right away, with no result window interaction. The shortcuts (copy image, OCR + copy text, save image) are defined by the user in the settings; the presentation never creates a combination on the user's behalf.
-- **Agora não** — defer the decision and continue with the traditional mode; the choice can be made later in the settings.
+- **Agora não** — defer the decision and keep the mode in force (the traditional mode on a new installation); the choice can be made later in the settings.
 
-The presentation is skippable: closing the window without choosing (the close button) keeps the traditional mode, so a dismissed presentation never changes a setting, never creates a hotkey and never blocks the normal use of the application. Choosing the direct mode does not close the window on the spot: the choice card is replaced in place by a short card with the outcome, shown only after the mode was applied or refused.
+The presentation is skippable: closing the window without choosing (the close button) keeps the mode in force, so a dismissed presentation never changes a setting, never creates a hotkey and never blocks the normal use of the application. Choosing the direct mode does not close the window on the spot: the choice card is replaced in place by a short card with the outcome, shown only after the mode was applied or refused.
+
+The presentation also offers **Iniciar com o Windows** ("Inicia automaticamente quando você entrar no Windows, sempre minimizado na bandeja."), off by default and independent of the mode choice: it is applied as soon as it is toggled, and the toggle always ends on what Windows really has (a failure moves it back and says why).
+
+When Windows starts CapParse at sign-in, the application stays in the tray: no main window (not even minimized on the taskbar), no first-run presentation (it waits for the next manual launch) and no modal message over the sign-in (a startup warning is shown when the main window is first opened). A manual launch behaves as always.
+
+The presentation can appear over a settings file that already has the direct mode enabled (the presentation was never recorded as shown). Then the texts describe the direct mode in force (how to capture, and "Agora não mantém o Modo Direto, que já está ativo"), and **Modo Tradicional** turns the direct mode off through the same transaction, showing the outcome card (activated, activated only in this session, or not activated and why — the direct mode stays on). A choice that is already in force writes nothing: the traditional choice simply closes the window, the direct choice says the mode is already active.
 
 The mode is applied through the existing settings transaction: choosing the direct mode flips the persisted `DirectModeEnabled` flag (with no direct hotkey configured, it registers nothing), and the user is then pointed at the settings to configure the direct shortcuts. The "first run" state is persisted in the settings file (`FirstRunPresented`); a missing or legacy file reads as first run, so the presentation is shown exactly once per installation and never again — an existing installation that already has settings never sees it repeatedly. A settings file that exists but is not usable is not a first run: the presentation is not shown and the file is not written. The direct mode is applied when it is chosen, before anything is announced: the card shows the real outcome (active, active only in this session, or not activated and why), and closing the window applies nothing. A failure to persist the flag is reported in the main window.
 

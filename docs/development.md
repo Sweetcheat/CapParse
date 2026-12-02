@@ -1231,6 +1231,8 @@ Esta seção é o ponto de entrada de uma nova sessão. Reescrita na consolidaç
 
 ## 50.2 Estado do repositório (atualizado na preparação da beta.4 — §78)
 
+> **Estado vigente (2026-12-02):** esta subseção é histórica até a beta.4. Desde então, `origin/main` = `7e456b4` (R3) sobre `54e49e1` (R2), ambos publicados; a beta.4 foi publicada (tag `v0.1.0-beta.4` → `9c3ec63`, `a859dee` marca a publicação). R2, R3 e as Missões 08 e 09 ainda não estão em nenhum pacote. Ver §79 e §80.
+
 - Branch: `main`; HEAD local = `origin/main` = `df87fdf` (docs: update README and development documentation) — os três commits das Etapas 1/2 (`07fa7ea`, `632c671`, `df87fdf`) foram **publicados** em `origin/main` (push de 2026-10-28).
 - Working tree: **limpo ao iniciar a sessão da beta.4**; a sessão atual (preparação da v0.1.0-beta.4, §78) altera apenas `src/CapParse/CapParse.csproj` (bump de versão), `README.md` e `docs/development.md` — commitado no commit de preparação da beta.4 (mensagem `chore: prepare beta.4 release`), sem push.
 - O trabalho das Etapas 1/2 (Etapas 1–5, os estágios corretivos/hotfixes §64–§69, o refinamento da bandeja §70, a validação manual da primeira execução §71, a instrumentação de diagnóstico da notificação de bandeja §71.3, a confirmação visual própria §72, a correção dos canais de confirmação §73 e as correções da cópia de texto §74–§76) foi commitado em `07fa7ea` (fundação do Modo Direto + escolha na primeira execução) e `632c671` (toast de confirmação, tooltip da bandeja com o último resultado, canal único Win32 de texto `Win32TextClipboard` e instrumentação `CAPPARSE_TRACE`, com os testes correspondentes — 607/607 aprovados em Debug e Release; validação final do clipboard pelo usuário em §77.1) e publicado em `origin/main`.
@@ -3047,13 +3049,15 @@ Tudo o que está em `main` após `8540f8c` (tag da beta.3) e em nenhum pacote an
 
 # 79. R2 (hotkey) e R3 (proteção das configurações)
 
-Trabalho posterior à beta.4, ainda não publicado.
+Trabalho posterior à beta.4, **publicado em `origin/main` em 2026-12-01** (ainda não incluído em nenhum pacote/release).
 
-## 79.1 R2 — commit local `54e49e1`
+## 79.1 R2 — `54e49e1` (publicado)
 
 `GlobalHotkey.OnWindowMessage` passou a verificar `WM_HOTKEY` antes de converter `wParam`: outras mensagens carregam valores que não cabem em `Int32`. Teste de regressão em `GlobalHotkeyStaleMessageTests`; validação manual concluída pelo usuário.
 
-## 79.2 R3 — persistência redesenhada (trabalho local, aguardando commit)
+## 79.2 R3 — persistência redesenhada, `7e456b4` (publicado)
+
+Commit `feat: protect settings persistence and shortcut recording` — inclui também a correção do R8 e o perfil isolado de Debug (§79.3).
 
 - **Histórico**: a leitura devolvia os padrões sem distinguir arquivo ausente de ilegível, e a primeira execução gravava por cima. Uma primeira correção (Missão 05) foi revista criticamente e tinha seis defeitos (D1–D6) e dois anteriores (P1–P2); a Missão 06 a substituiu. Garantias, limites e recuperação estão em `architecture.md`; o comportamento das janelas, em `ui.md`.
 - **D1** edição sem perda do documento, estado `Degraded` por campo, texto decodificado estritamente. **D2** trava entre instâncias e comparação do conteúdo imediatamente antes do rename. **D3** backup escrito com nome temporário, relido e só então renomeado. **D4** temporário exclusivo, forçado ao disco, limpo na gravação seguinte. **D5** a primeira execução informa o resultado. **D6** avisos de carga e de gravação independentes. **P1** toda recusa mantém a edição. **P2** o Modo Direto só é anunciado quando está ativo. **P3** (edição obsoleta entre janelas) resolvido pela fusão.
@@ -3062,14 +3066,146 @@ Trabalho posterior à beta.4, ainda não publicado.
 - **Testes**: `SettingsDocumentTests`, `SettingsStoreTests` (inclui derrubar cada operação de arquivo, uma a uma, como falha e como interrupção, e instâncias concorrentes), `SettingsSessionTests`, `SettingsWindowSaveTests`. Só diretórios temporários; nenhum teste abre o `settings.json` real.
 - **Pendente**: duas sessões independentes do Windows (duas instâncias na mesma sessão não equivalem a isso); queda de energia não é testável aqui.
 
-## 79.3 Validação integrada (Missão 07, trabalho local)
+## 79.3 Validação integrada (Missão 07; publicada com o R3)
 
 - **Perfil isolado (somente Debug)**: um arquivo `CapParse.isolated` ao lado do executável, com o caminho completo de uma pasta que contenha `CapParse.isolated-profile`, faz aquela cópia usar apenas essa pasta (`Configuration/SettingsLocation`). Um marcador que não pode ser honrado impede a abertura, em vez de cair no arquivo do usuário; a ausência do marcador precisa ser provada (a abertura e a listagem da pasta), pois uma verificação de existência também responde "não" sob acesso negado. A cópia isolada registra o caminho em `isolation.log`, identifica-se no título e não disputa a instância única do usuário (`CAPPARSE_ISOLATED_INSTANCE` distingue cópias simultâneas). O build Release não contém nada disso.
 - **Defeito encontrado e corrigido**: o cartão da primeira execução anunciava "Modo Direto ativado" antes de aplicar, mesmo que depois fosse recusado (completa o P2). A escolha agora é aplicada no clique e o cartão mostra o resultado real; fechar a janela não aplica nada.
-- **Débitos técnicos anteriores ao R3 (missão separada)**:
+- **Débitos técnicos anteriores ao R3 (tratados na Missão 08, §80)**:
   - **T1**: `App.OnStartup` continua depois de um aviso modal (atalho de captura ocupado) mesmo que o aplicativo já esteja encerrando: tenta registrar os atalhos diretos sem `GlobalHotkey` e abre um segundo aviso, mantendo o processo vivo até ser dispensado.
   - **T2**: o texto do atalho na `MainWindow` não é atualizado após o registro na abertura; só na próxima publicação de estado.
   - **T3**: na primeira execução, escolher o Modo Tradicional não altera o modo; com um arquivo que já tenha o Modo Direto ativo e a apresentação pendente, o texto não corresponde.
 - **Travamento da suíte (investigação encerrada)**: uma ocorrência, causa provável não comprovada no carregador de DLLs do Windows durante o início do driver de vídeo pelo WPF.
 - **Defeito encontrado na validação manual e corrigido (achado R8)**: não era possível gravar uma combinação já registrada por outra ação. Não havia validação antecipada: o Windows consumia a combinação registrada e disparava a ação. Os atalhos agora são suspensos durante a gravação (`HotkeyRecording`, `GlobalHotkey.Suspend/Resume`) e só voltam com as teclas soltas, para a repetição automática não os disparar. A troca de combinações entre ações (resultado único) deixou de ser recusada, e o rollback dela passou a ser completo (`DirectHotkeyApplier`). A unicidade é decidida apenas ao salvar (`SettingsValidation`).
 - **Evidências finais**: suíte completa executada uma única vez por configuração, com 782/782 em Debug e 774/774 em Release (a diferença são os testes do isolamento, só de Debug); builds com 0 erros. Validação automatizada do aplicativo isolado: 179 verificações em 24 cenários mais 26 em 4 cenários reexecutados. Validação manual do usuário no perfil isolado: 6 de 6 passos (o passo 6 revelou o defeito R8 e foi repetido após a correção). A validação automatizada antecede a correção do R8. A suíte completa antecede duas correções da revisão final (ausência provada do marcador de isolamento e nomes JSON repetidos em qualquer nível), verificadas pelos testes de Settings e da primeira execução: 244/244 em Debug e 227/227 em Release.
+
+---
+
+# 80. Missão 08 — ciclo de vida do startup, atalhos exibidos e primeira execução (código e testes no commit local `cd0831d`, junto com a Missão 09; validação manual: os cinco cenários passaram)
+
+Base: `7e456b4` = `origin/main`, working tree só com `CLAUDE.md` e `.claude/` não rastreados. Trata os débitos T1–T3 de §79.3.
+
+## 80.1 Diagnóstico e causas-raiz
+
+- **T1 — startup continua depois de um aviso modal.** `OnStartup` registrava os atalhos e mostrava o aviso de falha **no meio** da sequência (`RegisterCaptureHotkey` → `RegisterDirectHotkeys` → primeira execução). O `MessageBox` bombeia mensagens com a pilha do startup suspensa; a bandeja já existe, então "Sair" (ou o fim da sessão do Windows) podia processar `Shutdown()` e até `OnExit` (que libera `GlobalHotkey` e o mutex) enquanto o aviso estava aberto (demonstrado por código; não reproduzido em execução). Ao fechar o aviso, o startup seguia: registrava a próxima família (sem `GlobalHotkey`, todas falham → segundo aviso), executava `BeginFirstRun` (gravando o arquivo de configurações) e abria a `FirstRunWindow` de um aplicativo que estava saindo. Causa-raiz: não havia estado de ciclo de vida; o único sinal, `Dispatcher.HasShutdownStarted`, só fica verdadeiro quando o Dispatcher para, depois de `OnExit` — `Application.Shutdown()` apenas posta o pedido.
+- **T2 — dica de atalho desatualizada na `MainWindow`.** A dica era calculada no construtor da janela, que é criada **antes** do registro dos atalhos, e só era recalculada no próximo `OcrStateChanged`; vários pontos chamavam `PublishOcrState()` apenas para atualizar a dica (o que também apagava o feedback "Texto copiado!"), e no `ApplySettings` isso acontecia no meio da transação, com as configurações antigas ainda em vigor. No Modo Direto `ActiveHotkey` é nulo por definição, e a dica dizia "pelo menu da bandeja" — cujo item "Capturar" o modo desabilita. A nota das Configurações tinha o mesmo defeito ("O atalho global não pôde ser registrado" no Modo Direto). Causa-raiz: três textos derivados por conta própria de `ActiveHotkey`, sem modelo comum nem notificação própria.
+- **T3 — primeira execução sobre Modo Direto ativo.** O botão "Modo Tradicional" apenas fechava a janela; "Agora não" dizia continuar no Modo Tradicional; o texto "como capturar" apontava para a bandeja. Com um arquivo que já tinha `DirectModeEnabled = true` e `FirstRunPresented` ausente (editado à mão, ou cuja gravação do flag falhou), o usuário escolhia Tradicional e continuava no Modo Direto. Causa-raiz: a janela presumia o estado de uma instalação nova.
+
+## 80.2 Arquitetura implementada
+
+- **`AppLifecycle`** (`src/CapParse/AppLifecycle.cs`): `Starting → Running → ShuttingDown`, este final e marcado no **pedido** de encerramento (`ExitApplication`, falha do mutex, e `OnExit` para encerramentos que não passam pela bandeja). `App.IsShuttingDown` = lifecycle ∨ `HasShutdownStarted` substitui todas as verificações de `HasShutdownStarted` e o antigo `_isShuttingDown`. Guardados: `StartCapture` (um `WM_HOTKEY` enfileirado antes de "Sair" não abre overlay), `ShowSettings`, `RestoreMainWindow`, a primeira execução, avisos, toasts, e `SettingsWindowClosed` (não re-registra um atalho que `OnExit` vai liberar). `ExitApplication` é idempotente; o ícone da bandeja também é descartado em `OnExit`.
+- **`StartupSequence`** (mesmo arquivo): o fim do startup, testável por delegados — registrar sem UI → publicar os atalhos → no máximo **um** aviso → se o encerramento foi pedido durante o aviso, parar → primeira execução → `Running`. O aviso tem a `MainWindow` como dona, para que o fechamento das janelas no encerramento também o feche **[Validado manualmente em 2026-12-02, §80.5 cenário 1]**.
+- **`StartupHotkeys`** (`Configuration/`): o registro do startup das duas famílias (textos de aviso movidos do `App` sem alteração), retornando a mensagem em vez de mostrá-la.
+- **`ShortcutStatus`** (`Configuration/`): a única descrição dos atalhos em vigor — configurações comitadas + modo pendente da janela de configurações + registros vivos —, calculada sob demanda (`App.Shortcuts`, nunca armazenada). Fornece a dica da `MainWindow`, o texto "como capturar" da primeira execução, a nota de registro das Configurações, o estado do item "Capturar" e os dados do tooltip. `App.ShortcutsChanged` é disparado após o registro do startup, após aplicar (`SettingsSession.Changed`) ou desfazer uma alteração, na mudança do modo pendente, no fechamento das Configurações e quando um registro se perde ao retomar a gravação. A `MainWindow` deixou de recalcular a dica em `OcrStateChanged`, e os `PublishOcrState()` usados só para isso foram removidos.
+- **`FirstRunMode`** (`Configuration/`): aplica a escolha pela mesma transação das Configurações (gravação automática, que nunca substitui conteúdo não compreendido). Direto liga o modo, **Tradicional desliga** o modo quando ele está ativo, e um modo já em vigor não grava nada. A `FirstRunWindow` recebe se o Modo Direto já está ativo (a nota de "Agora não" diz que ele é mantido) e mostra o cartão de resultado também para o Tradicional quando algo foi aplicado; sucesso só depois de aplicar e salvar, com os textos de `SettingsNotice.ForFirstRunTraditionalMode` para "só nesta sessão", recusado e rejeitado.
+
+## 80.3 Comportamentos de interface alterados
+
+- Dica da `MainWindow` (agora com quebra de linha): Tradicional com atalho → "Capture uma região ({atalho}) …"; Tradicional sem atalho → bandeja (como antes); Tradicional com Modo Direto pendente nas Configurações → "A captura fica pausada …"; Modo Direto → lista dos atalhos diretos registrados ("Modo Direto: {atalho} — {ação}; …"), ou orientação para configurar/revisar os atalhos. Nunca aponta para a bandeja quando o item "Capturar" está desabilitado.
+- Nota do atalho de captura nas Configurações: no Modo Direto (pendente) "fica desativado; a combinação salva é preservada"; com o Modo Direto comitado e Tradicional pendente, "será registrado quando o Modo Tradicional for salvo". As falhas reais continuam com os textos anteriores.
+- Primeira execução: descrita em `ui.md` §23.
+- O aviso de atalho ocupado do startup agora aparece depois do registro das duas famílias e tem a janela principal como dona (modal sobre ela).
+
+## 80.4 Testes
+
+- Novos (49): `StartupSequenceTests` (12: fases do lifecycle; ordem do startup; reprodução de T1 com "Sair" durante o aviso — nenhum registro posterior, um aviso, sem primeira execução; registro do startup sem UI e com um único aviso), `ShortcutStatusTests` (23: abertura, salvar, cancelar, modo pendente, rejeição, alternância Tradicional↔Direto, reinício sobre o mesmo arquivo, textos, guarda comum com a bandeja), `FirstRunModeTests` (8: arquivo existente com `DirectModeEnabled = true` antes da apresentação — sucesso, falha de escrita, arquivo travado, rejeição, modo já em vigor, reinício), e 6 em `FirstRunWindowTests` (cartão do Tradicional, nota de "Agora não", persistência real pela janela).
+- Ajustados: `FirstRunWindowTests` passa a usar a nova assinatura da janela; o teste de persistência do Modo Direto agora passa por `FirstRunMode`, o mesmo caminho da produção.
+- Limitação: a lógica antiga estava dentro do `App`, que a suíte não instancia; os testes cobrem as unidades extraídas e não foram vistos falhar contra o código anterior.
+- Portão final (2026-12-02, depois da validação manual, com o código idêntico ao validado): build e suíte completa uma vez por configuração — **836/836 Release** e **853/853 Debug**, 0 erros. Artefatos: `CapParse.dll` Release `646C4D0E5136D21E5FE93D2B27E9EACF361082457CC4A8B7EE1C36C0026FB53D`; `CapParse.dll` Debug `EEB17D9B…`, idêntico ao da cópia validada manualmente; `CapParse.exe` `1D495561…`, o lançador nativo do .NET, igual nas duas configurações (o código está no `.dll`).
+- Resultados anteriores: testes das áreas afetadas 162/162 (Debug); suíte completa uma vez por configuração — **853/853 Debug** e **836/836 Release**; builds com 0 erros e apenas o aviso preexistente xUnit2020; `git diff --check` limpo; o binário Release não contém as cadeias do perfil isolado.
+
+## 80.5 Validação manual (usuário, perfil isolado de Debug)
+
+Estado em 2026-12-02: **os cinco cenários passaram** (1, 2a, 2b, 3, 4 e 5).
+
+Executável validado: cópia isolada em `%TEMP%\CapParse-M08-Validation\app\CapParse.exe` (SHA-256 `1D495561C9FE7E7D199D5426C57E540298F07BE93F0FA4B245BBAAC3DC27FD9F`; `CapParse.dll` `EEB17D9B81A88B0A12D7E18E3F91E2D7D627CB096F066421A2820B950A65F7C5`), perfil em `%TEMP%\CapParse-M08-Validation\profile`.
+
+1. **[PASSOU — validação manual do usuário, 2026-12-02]** Com a combinação de captura ocupada por outro aplicativo: iniciar, e com o aviso aberto escolher "Sair" na bandeja — o processo deve terminar (o aviso deve fechar sozinho), sem segundo aviso nem primeira execução.
+   - Procedimento: um segundo processo registrou `Ctrl + Shift + X`; a cópia isolada foi iniciada (título "CapParse — PERFIL ISOLADO") e mostrou o aviso de falha no registro; **sem clicar em OK**, com o aviso aberto, o usuário escolheu Sair no ícone da bandeja; o aviso fechou sozinho e o processo encerrou.
+   - Resultado: comportamento central do T1 validado — o encerramento pedido pela bandeja durante o aviso modal interrompe a inicialização, fecha o aviso e encerra o processo.
+   - Histórico: uma primeira execução, em que o aviso foi confirmado antes de Sair, só comprovava o encerramento após o aviso; a repetição acima cobre o caso com o aviso aberto.
+2. Mesma situação, dispensando o aviso: a dica da janela principal deve mostrar o atalho padrão ativo.
+   - Para que "o atalho padrão ativo" seja observável, a combinação salva precisa ser diferente da padrão. Dividido em 2a (só a salva ocupada → o padrão assume) e 2b (salva e padrão ocupados → nenhum atalho; a dica aponta para a bandeja).
+   - **2a — [PASSOU — validação manual do usuário, 2026-12-02]** Perfil com captura `Ctrl + Alt + X` (só a linha `"Modifiers"` alterada; anterior guardado em `settings.json.pre-cenario2`), bloqueada por um processo independente. Observado: aviso de que o atalho padrão `Ctrl + Shift + X` estava ativo; após OK, a dica mostrou "Capture uma região (Ctrl + Shift + X) para reconhecer o texto.". Evidência técnica: `isolation.log` (pid 4724, 08:30:59, perfil isolado). Com a instância ainda aberta, uma sondagem confirmou `Ctrl + Shift + X` ocupado por ela, coerente com o padrão de fato registrado. O `settings.json` não foi gravado. Trace (gravado em `trace-cenario5.log`, porque a abertura usou o lançador do cenário 5): `load status Loaded` 08:30:59 → `startup ended in phase Running` 08:31:16, cerca de 17 s depois, o tempo do aviso aberto até o OK → `shutdown requested (tray exit)` 08:33:41.
+     - *Correção:* um registro anterior desta entrada dizia que a abertura não tinha trace e que, depois do "Sair" relatado, o processo seguia ativo como numa janela fechada pelo X. Estava errado. O trace estava no outro arquivo, e a listagem de janelas foi feita antes do "Sair": o encerramento pela bandeja ocorreu às 08:33:41.
+   - **2b — [PASSOU — validação manual do usuário, 2026-12-02]** Mesmo perfil (`Ctrl + Alt + X`), com um processo independente segurando `Ctrl + Alt + X` e `Ctrl + Shift + X` desde antes da abertura até depois do encerramento; uma sondagem separada confirmou as duas ocupadas antes da abertura e livres depois da liberação. Observado: aviso de que o atalho não pôde ser registrado e de que a captura continua pela bandeja; após OK, a dica orientou a captura pelo menu da bandeja, sem anunciar atalho ativo; "Capturar" habilitado; encerramento pelo "Sair". Trace (`trace-cenario5.log`, pid 27028): `load status Loaded` 08:35:01 → `startup ended in phase Running` 08:35:11, depois do aviso → `shutdown requested (tray exit)` 08:35:16. O `isolation.log` confirma o perfil isolado e o `settings.json` não foi gravado. O trace não registra o resultado de cada registro nem o texto da dica: o "nenhum atalho registrado" decorre de as duas combinações estarem com o bloqueador durante toda a sessão.
+3. **[PASSOU — validação manual do usuário, 2026-12-02]** Abrir com atalho livre: a dica mostra o atalho já na abertura.
+   - Condições: nenhum CapParse aberto; `Ctrl + Shift + X` confirmado livre; perfil `DirectModeEnabled: false`, `FirstRunPresented: true`, captura `Ctrl + Shift + X` (`A18988C9…`).
+   - Observado: logo na abertura, sem captura nem OCR, a dica mostrou "Capture uma região (Ctrl + Shift + X) para reconhecer o texto."; nenhum aviso de conflito.
+   - Trace (`trace-cenarios-2-4.log`, pid 32056): `load status Loaded` → `startup ended in phase Running` (meio segundo depois, sem aviso) → `shutdown requested (tray exit)`. O `settings.json` não foi gravado e o `isolation.log` confirma o perfil isolado.
+4. **[PASSOU — validação manual do usuário, 2026-12-02]** Alternar para Modo Direto com atalhos e salvar: a dica lista os atalhos; "Capturar" na bandeja desabilitado; ligar o toggle sem salvar mostra "pausada" e Cancelar volta ao texto anterior.
+   - Estado inicial: perfil no Modo Tradicional com `Ctrl + Shift + X` e sem atalhos diretos (`A18988C9…`; anterior em `settings.json.pre-cenario4`); `Ctrl + Shift + X` e `Ctrl + Alt + 1/2/3` confirmados livres. Ordem B → C → A, porque "pausada" só existe com o Tradicional salvo e o Direto pendente.
+   - **Primeira sessão (pid 3424, 08:38–08:47; trace em `trace-cenario5.log`).**
+     - **B:** "Capturar" desabilitado ao ligar o toggle, mas a dica ficou coberta pela janela de Configurações. Inconclusivo nesta sessão. Pelo código, o mesmo `PublishShortcuts()` que desabilita o item dispara `ShortcutsChanged` em seguida, e fora do startup não há outro caminho que desabilite o item.
+     - **C:** dica de volta ao texto original e "Capturar" habilitado.
+     - **A:** atalhos `Ctrl + Alt + 1` (copiar imagem), `Ctrl + Alt + 2` (OCR + copiar texto) e `Ctrl + Alt + 3` (salvar imagem); a dica listou os três; "Capturar" desabilitado. O trace registra `apply outcome Applied` às 08:46:03, e o arquivo foi gravado no mesmo instante com `DirectModeEnabled: true`, os três slots (`Modifiers 3`, `Key 49/50/51`) e `Ctrl + Shift + X` preservado, sem backup (nada a substituir).
+   - **Repetição do B (pid 27152, 08:50–08:51; `trace-cenarios-2-4.log`).** Pelas Configurações, Modo Direto desligado e salvo: `apply outcome Applied` às 08:50:48, `DirectModeEnabled: false`, slots diretos preservados — a troca Direto → Tradicional também foi exercitada. Com a janela principal visível, ligar o toggle sem salvar mostrou "A captura fica pausada enquanto o Modo Direto não for salvo ou cancelado nas Configurações."; Cancelar e encerramento pela bandeja (`shutdown requested (tray exit)` às 08:51:46). Toggle e Cancelar não gravaram nada.
+5. **[PASSOU — validação manual do usuário, 2026-12-02, segunda tentativa]** Perfil com `DirectModeEnabled: true` e sem `FirstRunPresented`: a apresentação descreve o Modo Direto; "Modo Tradicional" mostra "Modo Tradicional ativado…", a bandeja volta a permitir "Capturar" e, ao reabrir, o modo é Tradicional sem nova apresentação.
+   - **Primeira tentativa (08:07) — inconclusiva.** Depois da escolha do Tradicional, o "Capturar" da bandeja não estava utilizável e o arquivo continuou com `DirectModeEnabled: true` (só `FirstRunPresented` foi gravado, pelo startup). Não havia trace, e a mensagem do cartão se perdeu com o reinício. Causa provável, não comprovada: o processo que ocupava `Ctrl + Shift + X` no cenário 1 ainda estava ativo. Ativar o Tradicional exige registrar essa combinação; sem ela, a transação é rejeitada (`CaptureHotkeyCoordinator.ApplyPlan` → `HotkeyRecovery.Resolve` sem alternativa) e desfeita, sem gravar nada. O app manteve o estado persistido, o efetivo e o da bandeja coerentes (Modo Direto) e não anunciou sucesso. Estado deixado guardado em `profile\settings.json.pre-cenario5b`.
+   - **Segunda tentativa (08:18) — condições controladas.** Nenhum processo CapParse aberto; `Ctrl + Shift + X` confirmado livre (registro e liberação imediatos); perfil restaurado para `DirectModeEnabled: true` e `FirstRunPresented: false`, conferido pelo `SettingsStore` da cópia (`Loaded`); aberto com `CAPPARSE_TRACE` (`%TEMP%\CapParse-M08-Validation\trace-cenario5.log`).
+   - **Observado pelo usuário:** apresentação exibida; após "Modo Tradicional", "Capturar" habilitado na bandeja imediatamente; Sair; ao reabrir, Modo Tradicional sem nova apresentação.
+   - **Evidência técnica:** o trace da primeira sessão (pid 18632) registra `Settings: load status Loaded`, `startup ended in phase Running`, `Settings: apply outcome Applied` às 08:18:19 e o balão informativo exibido. O `settings.json` foi gravado às 08:18:19 com `DirectModeEnabled: false` e `FirstRunPresented: true`, byte a byte igual ao arquivo de antes do cenário (`A18988C9…`). A segunda sessão (pid 23660) registra `load status Loaded`, `startup ended in phase Running` e nenhum `apply outcome`, ou seja, não houve primeira execução nem gravação (o arquivo continua com o horário 08:18:19). As duas sessões terminaram por "Sair" (`shutdown requested (tray exit)`), e o `isolation.log` confirma o perfil isolado nas duas.
+   - **Débito de produto (não alterado):** a escolha do Tradicional, e a troca Direto → Tradicional nas Configurações, é rejeitada quando a combinação de captura está ocupada, embora o startup aceite o Modo Tradicional sem atalho (§80.6).
+
+## 80.6 Débitos remanescentes
+
+- Abertos de §79/CLAUDE.md: R1, R4, R5, R6, R7, R9, R10, R11.
+- A mensagem de sucesso do Modo Direto na primeira execução ("Configure pelo menos um atalho") presume nenhum slot configurado; com slots já salvos no arquivo ela é imprecisa (não falsa sobre o modo).
+- Rejeição da escolha Tradicional quando a combinação salva está ocupada: segue a semântica existente da transação (exige a combinação pedida), e a mensagem explica que o Modo Direto continua ativo.
+
+---
+
+# 81. Missão 09 — iniciar com o Windows (código e testes no commit local `cd0831d`, junto com a Missão 08; validado no Debug isolado e no Registro real)
+
+As Missões 08 e 09 foram commitadas juntas: vários arquivos têm trechos das duas, e um commit intermediário só com a Missão 08 nunca teria sido compilado nem testado.
+
+## 81.1 Objetivo e decisões
+
+Opção "Iniciar com o Windows" na primeira execução, nas Configurações e na bandeja, com o lançamento automático sempre minimizado na bandeja. Decisões tomadas na missão:
+
+- **Mecanismo:** `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, valor `CapParse`, comando `"<Environment.ProcessPath>" --autostart`. Sem administrador; sem tarefa agendada nem atalho na pasta Inicializar.
+- **Três estados separados:** preferência (`StartWithWindowsEnabled` no settings, dono `SettingsSession`), entrada real (`WindowsStartupManager.GetState()`) e resultado da sincronização (`StartupSyncResult`). As interfaces mostram o estado real.
+- **Consistência JSON × Registro:** a entrada muda no último passo do `ActivateSettings` (depois da preparação da gravação e dos atalhos); falha do Windows com preferência alterada rejeita tudo; falha só de escrita do arquivo vale para a sessão e é desfeita pela reconciliação do próximo início; preferência inalterada nunca bloqueia um salvamento. Garantias completas em `architecture.md` §29.1.
+- **Bandeja e primeira execução** aplicam na hora, pela mesma transação, com gravação automática (nunca substituem conteúdo não compreendido; as Configurações fazem isso com backup).
+- **Novo item "Abrir CapParse"** na bandeja: exigido para abrir a janela pelo menu quando o app iniciou minimizado.
+- **Lançamento automático:** sem janela principal, sem primeira execução (não marcada como mostrada), sem modal no logon — o aviso de atalho espera a janela principal; segunda instância automática sai em silêncio.
+- **Debug:** nunca usa o `Run` real. Perfil isolado → `IsolatedStartupRegistry` (arquivo `startup-registry.txt` no perfil); Debug sem perfil → indisponível (toggle e item da bandeja desabilitados).
+
+## 81.2 Arquivos
+
+- Novos: `Platform/StartupRegistry.cs` (`IStartupRegistry`, `RunKeyStartupRegistry`, `IsolatedStartupRegistry` só Debug, `StartupRegistryFactory`), `Configuration/WindowsStartupManager.cs`, `Configuration/StartWithWindows.cs`; testes `WindowsStartupManagerTests`, `StartWithWindowsTests`, `StartupLaunchTests`, `StartWithWindowsWindowTests`.
+- Alterados: `AppSettings`/`SettingsDocument` (campo), `SettingsNotice`, `AppLifecycle.cs` (`LaunchPlan`), `App.xaml.cs`, `TrayMenu`, `SettingsWindow.xaml(.cs)`, `FirstRunWindow.xaml(.cs)`; testes `TrayMenuTests` (ordem e itens novos) e `SettingsDocumentTests` (o teste por reflexão exige o campo novo).
+
+## 81.3 Testes
+
+- A suíte cresceu 74 testes em Debug (73 em Release), cobrindo: estado inicial, ativar, desativar, idempotência, caminhos com espaços, entrada ausente/existente/obsoleta, falhas de leitura, escrita e remoção, escrita que não confere (desfeita), executáveis inválidos, sincronização JSON × Registro (aplicado, rejeitado, só sessão, recusado, cancelado, reparo, reconciliação no início), Salvar/Cancelar nas Configurações, bandeja, primeira execução, lançamento automático × manual e proteção do Debug isolado.
+- Nenhum teste abre o Registro: `FakeStartupRegistry` em memória; em Release só o tipo do `RunKeyStartupRegistry` é verificado.
+- Resultados (2026-12-02): suíte completa **927/927 Debug** e **909/909 Release**; builds com 0 erros e apenas o aviso preexistente xUnit2020. O binário Release não contém `IsolatedStartupRegistry` nem as cadeias do perfil isolado.
+- Limitação: o `App` não é instanciado pela suíte; a composição (startup minimizado, reconciliação, bandeja) depende da validação manual.
+
+## 81.4 Validação manual
+
+**Resultado em 2026-12-02:**
+- **Primeira tentativa no perfil M08 — inconclusiva por executável desatualizado.** A cópia `CapParse-M08-Validation` era a build da Missão 08 (`CapParse.dll` `EEB17D9B…`, 07:33), sem nenhum tipo ou texto da Missão 09. Por isso a opção não aparecia na bandeja. A composição no código estava correta.
+- **Debug isolado — PASSOU (relato do usuário).** Ambiente novo `%TEMP%\CapParse-M09-Validation` (`CapParse.dll` `BC63BDEE…`, perfil próprio). Antes da entrega, a composição foi conferida com o código da própria cópia, sem abri-la: perfil resolvido pelo isolamento oficial; `IsolatedStartupRegistry` com `profile\startup-registry.txt`; comando `"…\CapParse-M09-Validation\app\CapParse.exe" --autostart`; estado inicial `NotRegistered`; menu real com "Iniciar com o Windows" desmarcado e habilitado; ida e volta criando e removendo o arquivo só no perfil. O usuário relatou a validação funcional concluída com sucesso; os detalhes de cada passo não foram registrados aqui.
+- **Registro real — PASSOU.** Cópia Release `%TEMP%\CapParse-M09-Release-Validation` (`CapParse.dll` `54785C61…`). O CapParse Release **não foi aberto**: ele usa o settings real, e o Release não tem perfil independente. Um harness descartável chamou o código de produção da cópia (`StartupRegistryFactory` → `RunKeyStartupRegistry` → `WindowsStartupManager`):
+  - Antes: valor `CapParse` ausente; 10 valores na chave `Run`.
+  - Ativar: valor `CapParse`, `REG_SZ`, dados `"C:\Users\…\CapParse-M09-Release-Validation\app\CapParse.exe" --autostart`; 11 valores. A segunda ativação não alterou dados nem contagem. Conferido também com `reg query`.
+  - Gerenciador de Tarefas (conferência visual do usuário): "CapParse.exe", Habilitado, impacto Não medido. Nada foi alterado ali, então `StartupApproved` não foi tocado.
+  - Desativar, só depois de confirmar que os dados eram exatamente os da cópia: estado `NotRegistered`, 10 valores, `reg query` sem o valor. O Registro voltou ao estado original.
+- **Não validado com o binário Release:** a execução com `--autostart` (sem janela, na bandeja). Exigiria o settings real. O caminho de código é o mesmo do Debug, exceto a fábrica da lista e o caminho do arquivo de configurações.
+
+Roteiro usado no perfil isolado de Debug (o `Run` real não é tocado; a entrada fica em `profile\startup-registry.txt`):
+1. Primeira execução: opção desligada; ligar → arquivo de entrada criado com `"…\app\CapParse.exe" --autostart`; escolher um modo depois não altera a opção.
+2. Configurações: o toggle mostra o estado; mudar sem salvar não altera o arquivo de entrada; Cancelar mantém; Salvar aplica.
+3. Bandeja: "Iniciar com o Windows" marcado conforme a entrada; clicar alterna e persiste; "Abrir CapParse" restaura a janela.
+4. Lançamento com `--autostart`: nenhuma janela, nem na barra de tarefas; ícone na bandeja; atalhos ativos; "Abrir CapParse" mostra a janela; com atalho ocupado, o aviso aparece só ao abrir a janela.
+5. Registro real: feito pelo harness, conforme descrito acima, sem abrir o Release e sem reiniciar a sessão do Windows.
+
+## 81.5 Débitos e limitações
+
+- A desativação pelo Gerenciador de Tarefas/Configurações do Windows (`…\Explorer\StartupApproved\Run`) não é lida: com a entrada desativada lá, o CapParse a mostra como registrada.
+- Abrir o CapParse manualmente com uma instância automática já em execução mostra "Já existe uma instância" em vez de trazer a janela.
+- Duas cópias do executável em locais diferentes disputam a mesma entrada: a última aberta com a preferência ligada a assume (reconciliação).
+- Uma escolha pela bandeja com o arquivo parcialmente não compreendido é recusada (gravação automática); a mensagem orienta a usar as Configurações.
+- Versões misturadas: uma versão anterior que salve as configurações (a beta.4 e anteriores regravam o arquivo inteiro) descarta `StartWithWindowsEnabled`; no início seguinte desta versão, a preferência lida é desligada e a entrada é removida.
+- Não validados com binários Release: a execução com `--autostart` e o pacote single-file gerado pelo script de publicação. Ambos exigem o settings real e ficam para a preparação da beta, com decisão específica do usuário.
