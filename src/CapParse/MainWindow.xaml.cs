@@ -49,7 +49,9 @@ public partial class MainWindow : Window
 
         var app = (App)Application.Current;
         app.OcrStateChanged += OnOcrStateChanged;
+        app.ShortcutsChanged += (_, _) => RefreshHint();
         Refresh();
+        RefreshHint();
         RefreshSettingsNotice();
     }
 
@@ -69,25 +71,19 @@ public partial class MainWindow : Window
 
     private void Refresh()
     {
-        RefreshHint();
         RefreshOcrState();
         RefreshHistory();
     }
 
     /// <summary>
-    /// Keeps the window's hint in sync with the hotkey that is active
-    /// right now (the shortcut is configurable in Settings), falling back
-    /// to the tray menu when no global hotkey is registered.
+    /// Shows how a capture can be started with the shortcuts in force (see
+    /// <see cref="CapParse.Configuration.ShortcutStatus"/>). Called when the
+    /// window is created and whenever the application raises
+    /// <see cref="App.ShortcutsChanged"/> — not on OCR state changes, so a
+    /// shortcut change never clears the copy feedback.
     /// </summary>
     private void RefreshHint()
-    {
-        var app = (App)Application.Current;
-        var active = app.ActiveHotkey;
-
-        HintText.Text = active is not null
-            ? $"Capture uma região ({active.DisplayString}) para reconhecer o texto."
-            : "Capture uma região pelo menu da bandeja para reconhecer o texto.";
-    }
+        => HintText.Text = ((App)Application.Current).Shortcuts.MainWindowHint;
 
     private void RefreshOcrState()
     {

@@ -32,7 +32,8 @@ public class SettingsDocumentTests
             DirectCopyTextHotkey = new HotkeySetting(2, 67),
             DirectSaveImageHotkey = new HotkeySetting(2, 68),
             DirectSavePolicy = ImageSavePolicy.Automatic,
-            DirectSaveFolder = "C:\\Capturas ç \"x\""
+            DirectSaveFolder = "C:\\Capturas ç \"x\"",
+            StartWithWindowsEnabled = true
         };
 
         foreach (var field in SettingsDocument.Fields)

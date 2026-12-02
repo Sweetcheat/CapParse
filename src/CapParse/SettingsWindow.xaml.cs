@@ -279,17 +279,14 @@ public partial class SettingsWindow : Window
         var pendingCapture = Pending.CaptureHotkey;
         CurrentHotkeyText.Text = pendingCapture.DisplayString;
 
+        // The registration note comes from the application's shortcut
+        // status, the source the main window and the tray also read: in
+        // direct mode (committed or pending here) the hotkey is off by
+        // design, which is not reported as a failure.
         var notes = new List<string>();
-        var active = app?.ActiveHotkey;
-        if (active is null)
+        if (app?.Shortcuts.CaptureNote(Pending.DirectModeEnabled) is { } registrationNote)
         {
-            notes.Add("O atalho global não pôde ser registrado. " +
-                      "A captura continua disponível pelo menu da bandeja.");
-        }
-        else if (!active.Equals(saved.CaptureHotkey))
-        {
-            notes.Add($"O atalho salvo ({saved.CaptureHotkey.DisplayString}) não pôde ser registrado; " +
-                      $"o atalho ativo é {active.DisplayString}.");
+            notes.Add(registrationNote);
         }
 
         if (!pendingCapture.Equals(saved.CaptureHotkey))
@@ -350,6 +347,51 @@ public partial class SettingsWindow : Window
         {
             ThemeSelector.SelectedIndex = (int)Pending.ThemePreference;
         }
+
+        ShowStartWithWindows(app, saved);
+    }
+
+    /// <summary>
+    /// The pending "start with Windows" preference, with what Windows really
+    /// has when it differs from the saved preference: the toggle shows the
+    /// edit, the note the real state.
+    /// </summary>
+    private void ShowStartWithWindows(App? app, AppSettings saved)
+    {
+        if (StartWithWindowsToggle.IsChecked != Pending.StartWithWindowsEnabled)
+        {
+            StartWithWindowsToggle.IsChecked = Pending.StartWithWindowsEnabled;
+        }
+
+        // Null without the running application (the test host).
+        var state = app?.StartWithWindowsState;
+        StartWithWindowsToggle.IsEnabled = state != StartupRegistrationState.Unavailable;
+
+        var notes = new List<string>();
+        if (state is { } real && StartWithWindows.Note(saved.StartWithWindowsEnabled, real) is { } note)
+        {
+            notes.Add(note);
+        }
+
+        if (Pending.StartWithWindowsEnabled != saved.StartWithWindowsEnabled)
+        {
+            notes.Add("A alteração é aplicada ao salvar as configurações.");
+        }
+
+        StartWithWindowsNote.Text = string.Join("\n", notes);
+        StartWithWindowsNote.Visibility = notes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void StartWithWindowsToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_initializing)
+        {
+            return;
+        }
+
+        // Pending, like every other edit: Windows is changed only by Save.
+        Pending.StartWithWindowsEnabled = StartWithWindowsToggle.IsChecked == true;
+        ShowStartWithWindows(App, SavedSettings());
     }
 
     /// <summary>

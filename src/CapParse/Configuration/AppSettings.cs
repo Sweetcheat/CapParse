@@ -82,6 +82,15 @@ public sealed class AppSettings
     public string DirectSaveFolder { get; set; } = string.Empty;
 
     /// <summary>
+    /// Whether the user wants CapParse to start with Windows (minimized in
+    /// the tray). The user's preference only: whether Windows really has
+    /// the entry is <see cref="WindowsStartupManager.GetState"/>. A missing
+    /// or legacy file reads as <c>false</c>, so an update never adds the
+    /// application to the Windows startup on its own.
+    /// </summary>
+    public bool StartWithWindowsEnabled { get; set; }
+
+    /// <summary>
     /// A full copy of the current values: the settings window edits a
     /// clone (the pending change) and commits it to the application only
     /// when the user saves, so canceling can never modify the active

@@ -19,7 +19,7 @@ public class TrayMenuTests
     {
         FirstRunWindowTests.RunOnStaThread(() =>
         {
-            var menu = new TrayMenu(() => { }, () => { }, () => { });
+            var menu = NewMenu(() => { }, () => { }, () => { });
 
             Assert.True(menu.CaptureItem.Enabled);
         });
@@ -30,7 +30,7 @@ public class TrayMenuTests
     {
         FirstRunWindowTests.RunOnStaThread(() =>
         {
-            var menu = new TrayMenu(() => { }, () => { }, () => { });
+            var menu = NewMenu(() => { }, () => { }, () => { });
 
             menu.SetCaptureEnabled(false);
             Assert.False(menu.CaptureItem.Enabled);
@@ -46,7 +46,7 @@ public class TrayMenuTests
         FirstRunWindowTests.RunOnStaThread(() =>
         {
             var captures = 0;
-            var menu = new TrayMenu(() => captures++, () => { }, () => { });
+            var menu = NewMenu(() => captures++, () => { }, () => { });
 
             menu.CaptureItem.PerformClick();
 
@@ -62,7 +62,7 @@ public class TrayMenuTests
             var captures = 0;
             var settings = 0;
             var exits = 0;
-            var menu = new TrayMenu(() => captures++, () => settings++, () => exits++);
+            var menu = NewMenu(() => captures++, () => settings++, () => exits++);
 
             // The direct mode: the "Capturar" item is disabled, but the
             // remaining items are mode-independent and always available.
@@ -78,15 +78,62 @@ public class TrayMenuTests
     }
 
     [Fact]
-    public void Menu_HasTheThreeItemsInTheDesignedOrder()
+    public void Menu_HasTheItemsInTheDesignedOrder()
     {
         FirstRunWindowTests.RunOnStaThread(() =>
         {
-            var menu = new TrayMenu(() => { }, () => { }, () => { });
+            var menu = NewMenu(() => { }, () => { }, () => { });
 
-            Assert.Equal("Capturar", menu.Menu.Items[0].Text);
-            Assert.Equal("Configurações", menu.Menu.Items[1].Text);
-            Assert.Equal("Sair", menu.Menu.Items[2].Text);
+            Assert.Equal(
+                new[] { "Abrir CapParse", "Capturar", "", "Iniciar com o Windows", "Configurações", "", "Sair" },
+                menu.Menu.Items.Cast<ToolStripItem>().Select(item => item is ToolStripSeparator ? "" : item.Text));
         });
     }
+
+    [Fact]
+    public void OpenItem_Click_InvokesTheOpenCallback()
+    {
+        FirstRunWindowTests.RunOnStaThread(() =>
+        {
+            var opens = 0;
+            var menu = NewMenu(() => { }, () => { }, () => { }, onOpen: () => opens++);
+
+            menu.OpenItem.PerformClick();
+
+            Assert.Equal(1, opens);
+        });
+    }
+
+    [Fact]
+    public void StartWithWindowsItem_ShowsTheStateItIsGiven_AndAClickDoesNotCheckItByItself()
+    {
+        FirstRunWindowTests.RunOnStaThread(() =>
+        {
+            var toggles = 0;
+            var menu = NewMenu(() => { }, () => { }, () => { }, onToggle: () => toggles++);
+
+            Assert.False(menu.StartWithWindowsItem.Checked);
+            Assert.False(menu.StartWithWindowsItem.CheckOnClick);
+
+            menu.StartWithWindowsItem.PerformClick();
+            Assert.Equal(1, toggles);
+            Assert.False(menu.StartWithWindowsItem.Checked);
+
+            menu.SetStartWithWindows(enabled: true, available: true);
+            Assert.True(menu.StartWithWindowsItem.Checked);
+            Assert.True(menu.StartWithWindowsItem.Enabled);
+
+            menu.SetStartWithWindows(enabled: false, available: false);
+            Assert.False(menu.StartWithWindowsItem.Checked);
+            Assert.False(menu.StartWithWindowsItem.Enabled);
+        });
+    }
+
+    private static TrayMenu NewMenu(
+        Action onCapture,
+        Action onSettings,
+        Action onExit,
+        Action? onOpen = null,
+        Action? onToggle = null)
+        => new(onOpen ?? (() => { }), onCapture, onToggle ?? (() => { }), onSettings, onExit);
 }

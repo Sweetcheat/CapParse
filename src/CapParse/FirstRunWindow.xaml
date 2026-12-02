@@ -87,6 +87,72 @@
             <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
             <Setter Property="BorderThickness" Value="0" />
         </Style>
+
+        <!-- The settings window's toggle (same template and states), for
+             the "start with Windows" option. A ToggleButton needs its own
+             ToggleButton-typed copy of the template (see SettingsWindow). -->
+        <ControlTemplate x:Key="ToggleButtonTemplate" TargetType="ToggleButton">
+            <Grid>
+                <Border x:Name="FocusRing"
+                        CornerRadius="10"
+                        Margin="2"
+                        BorderThickness="2"
+                        BorderBrush="{DynamicResource FocusBorderBrush}"
+                        Opacity="0" />
+                <Border x:Name="Chrome"
+                        CornerRadius="6"
+                        Background="{TemplateBinding Background}"
+                        BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}">
+                    <Grid>
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Margin="{TemplateBinding Padding}" />
+                        <Border x:Name="Overlay"
+                                CornerRadius="6"
+                                Background="Transparent"
+                                IsHitTestVisible="False" />
+                    </Grid>
+                </Border>
+            </Grid>
+            <ControlTemplate.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="Overlay" Property="Background"
+                            Value="{DynamicResource SubtleOverlayBrush}" />
+                </Trigger>
+                <Trigger Property="IsPressed" Value="True">
+                    <Setter TargetName="Overlay" Property="Background"
+                            Value="{DynamicResource SubtlePressedBrush}" />
+                </Trigger>
+                <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                    <Setter TargetName="FocusRing" Property="Opacity" Value="1" />
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.45" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+
+        <Style x:Key="ToggleSwitchStyle" TargetType="ToggleButton">
+            <Setter Property="Background" Value="{DynamicResource SurfaceSecondaryBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="14,7" />
+            <Setter Property="MinWidth" Value="110" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template" Value="{StaticResource ToggleButtonTemplate}" />
+            <Style.Triggers>
+                <Trigger Property="IsChecked" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+                    <Setter Property="BorderThickness" Value="0" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
     </Window.Resources>
 
     <!--
@@ -136,6 +202,36 @@
                            Foreground="{DynamicResource TextSecondaryBrush}"
                            TextWrapping="Wrap"
                            Text="Depois de selecionar a região, você pode copiar o texto, copiar a imagem ou salvá-la em um arquivo." />
+
+                <!-- Optional, off by default and independent of the mode
+                     choice below: applied as soon as it is toggled, and the
+                     toggle always ends on what Windows really has. -->
+                <Grid Margin="0,16,0,0">
+                    <TextBlock Text="Iniciar com o Windows"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               VerticalAlignment="Center" />
+                    <ToggleButton x:Name="StartWithWindowsToggle"
+                                  Style="{StaticResource ToggleSwitchStyle}"
+                                  Content="Ativar"
+                                  AutomationProperties.Name="Iniciar com o Windows"
+                                  HorizontalAlignment="Right"
+                                  VerticalAlignment="Center"
+                                  Checked="StartWithWindowsToggle_Toggled"
+                                  Unchecked="StartWithWindowsToggle_Toggled" />
+                </Grid>
+                <TextBlock Margin="0,4,0,0"
+                           FontSize="12"
+                           Foreground="{DynamicResource TextMutedBrush}"
+                           TextWrapping="Wrap"
+                           Text="Inicia automaticamente quando você entrar no Windows, sempre minimizado na bandeja." />
+                <TextBlock x:Name="StartWithWindowsMessage"
+                           Margin="0,4,0,0"
+                           FontSize="12"
+                           Foreground="{DynamicResource WarningBrush}"
+                           TextWrapping="Wrap"
+                           Visibility="Collapsed" />
             </StackPanel>
         </Border>
 
@@ -224,7 +320,8 @@
                             Click="DeferButton_Click" />
                 </StackPanel>
 
-                <TextBlock Margin="0,8,0,0"
+                <TextBlock x:Name="DeferNoteText"
+                           Margin="0,8,0,0"
                            FontSize="12"
                            Foreground="{DynamicResource TextMutedBrush}"
                            TextWrapping="Wrap"
@@ -232,8 +329,9 @@
             </StackPanel>
         </Border>
 
-        <!-- The direct-mode outcome: shown in place of the choice card
-             after the chosen mode was applied or refused, with the text
+        <!-- The outcome of a mode that had to be applied (the direct mode,
+             or the traditional mode over an active direct mode): shown in
+             place of the choice card after it was applied or refused, with the text
              of what really happened (the tray balloon is a redundant,
              best-effort signal). "Fechar" — like the window's close
              button — only closes the presentation. -->

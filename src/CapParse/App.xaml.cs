@@ -118,7 +118,24 @@ public partial class App : Application
     // released on the same thread in OnExit; the OS also reclaims the mutex
     // if the process terminates unexpectedly.
     private SingleInstanceGuard? _singleInstance;
-    private bool _isShuttingDown;
+    // Starting → Running → ShuttingDown. Turns ShuttingDown when the
+    // shutdown is requested, which WPF's own HasShutdownStarted does not
+    // report until the dispatcher stops (see AppLifecycle).
+    private readonly AppLifecycle _lifecycle = new();
+
+    // The single owner of the Windows startup entry. Release: the user's
+    // startup list; Debug: a file of the isolated profile, or nothing at all
+    // (see StartupRegistryFactory), so a development copy is never
+    // registered with Windows.
+    private readonly WindowsStartupManager _startup =
+        new(StartupRegistryFactory.Create(IsolatedProfileDirectory), Environment.ProcessPath);
+
+    // How this process was started (manual, or by Windows at sign-in).
+    private LaunchPlan _launch = new(Automatic: false);
+
+    // A startup warning of a launch by Windows: shown when the user first
+    // opens the main window instead of over the sign-in.
+    private string? _deferredStartupWarning;
 
     // Stable, session-scoped (no "Global\" prefix) name for the single-
     // instance mutex. The suffix lets the name evolve if the semantics ever
@@ -138,6 +155,18 @@ public partial class App : Application
             }
 #endif
             return SingleInstanceName;
+        }
+    }
+
+    private static string? IsolatedProfileDirectory
+    {
+        get
+        {
+#if DEBUG
+            return SettingsLocation.IsolatedDirectory;
+#else
+            return null;
+#endif
         }
     }
 
@@ -183,6 +212,35 @@ public partial class App : Application
     /// session). Views read this to display the active shortcut.
     /// </summary>
     public HotkeySetting? ActiveHotkey => _captureHotkey?.Active;
+
+    /// <summary>
+    /// The shortcuts in force right now: the committed settings, the open
+    /// settings window's pending mode and the live registrations. Built on
+    /// every read, so it can never be stale; views read it when they are
+    /// created and again on <see cref="ShortcutsChanged"/>.
+    /// </summary>
+    public ShortcutStatus Shortcuts => new(
+        CurrentSettings,
+        _settingsPendingDirectMode,
+        ActiveHotkey,
+        slot => _hotkey is not null && _hotkey.IsRegistered(slot));
+
+    /// <summary>
+    /// Raised on the UI thread whenever <see cref="Shortcuts"/> may have
+    /// changed: after the startup registration, after settings are applied
+    /// or a change is rolled back, when the settings window's pending mode
+    /// changes or the window closes, and when a registration is lost.
+    /// </summary>
+    public event EventHandler? ShortcutsChanged;
+
+    /// <summary>
+    /// What Windows has for CapParse in its startup list right now — read
+    /// each time, never assumed from the preference.
+    /// </summary>
+    public StartupRegistrationState StartWithWindowsState => _startup.GetState();
+
+    /// <summary>The application is quitting: start no work, open nothing.</summary>
+    private bool IsShuttingDown => _lifecycle.IsShuttingDown || Dispatcher.HasShutdownStarted;
 
     /// <summary>
     /// A full copy of the settings in force.
@@ -270,20 +328,40 @@ public partial class App : Application
 
         FrozenOverlaySession.Trace($"Settings: load status {_session.FileStatus}");
 
+        _launch = LaunchPlan.From(e.Args);
+        FrozenOverlaySession.Trace($"App: launch {(_launch.Automatic ? "automatic (Windows sign-in)" : "manual")}");
+
         // Single instance per user/session: acquire the guard on this (UI)
         // thread before any exclusive resource (window, tray, hotkey) is
         // created. A second instance shows a message and shuts down without
-        // starting a functional instance.
+        // starting a functional instance; a second instance started by
+        // Windows leaves silently (nothing to tell the user at sign-in).
         _singleInstance = new SingleInstanceGuard(InstanceName);
         if (!_singleInstance.TryAcquire())
         {
-            MessageBox.Show(
-                "Já existe uma instância do CapParse em execução.",
-                "CapParse",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
+            _lifecycle.BeginShutdown();
+            if (_launch.ShowWarningsNow)
+            {
+                MessageBox.Show(
+                    "Já existe uma instância do CapParse em execução.",
+                    "CapParse",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+            }
+
             Shutdown();
             return;
+        }
+
+        // The Windows entry follows the preference read from the file: a
+        // moved or replaced executable is registered again, an entry the
+        // preference does not want is removed. Only a file that was read
+        // completely can say what the user wants; with defaults (missing,
+        // damaged or partly understood file) the entry is left alone.
+        if (_session.FileStatus == SettingsLoadStatus.Loaded)
+        {
+            var startupState = StartWithWindows.Reconcile(CurrentSettings, _startup);
+            FrozenOverlaySession.Trace($"Startup: Windows entry {startupState}");
         }
 
         // Tray utility: the app keeps running while the main window is closed.
@@ -324,7 +402,13 @@ public partial class App : Application
             _mainWindow.Title += " — PERFIL ISOLADO";
         }
 #endif
-        _mainWindow.Show();
+        // A launch by Windows stays in the tray: the window exists (the tray
+        // opens it) but is never shown — not shown minimized either, which
+        // would leave it on the taskbar.
+        if (_launch.ShowMainWindow)
+        {
+            _mainWindow.Show();
+        }
 
         CreateTrayIcon();
 
@@ -341,13 +425,7 @@ public partial class App : Application
             _traceBroadcastWindow.CreateHandle(new WinForms.CreateParams());
         }
 
-        // The mode decides which hotkey family the startup registers: in
-        // direct mode the traditional capture hotkey stays unregistered —
-        // its saved combination is kept in the settings (free to be
-        // assigned to a direct slot) and only the direct slots are
-        // registered, so a launch that is already configured for direct
-        // mode never starts a traditional capture by itself. One hidden
-        // window serves every slot in both modes.
+        // One hidden window serves every hotkey slot in both modes.
         _hotkey = new GlobalHotkey();
         _captureHotkey = new CaptureHotkeyCoordinator(
             TryRegisterHotkey,
@@ -358,56 +436,48 @@ public partial class App : Application
             _hotkey.AnyKeyHeld,
             RunLater);
 
-        if (HotkeyTransaction.RegisterCaptureAtStartup(CurrentSettings))
-        {
-            RegisterCaptureHotkey();
-        }
-
-        RegisterDirectHotkeys();
-        ShowFirstRunPresentationIfDue();
+        // The mode decides which hotkey family is registered (in direct
+        // mode the traditional capture hotkey stays unregistered and its
+        // saved combination is kept). Registering shows nothing: the single
+        // warning is shown afterwards, and the startup stops there if the
+        // shutdown was requested while it was open (see StartupSequence).
+        StartupSequence.Run(_lifecycle, new StartupSteps(
+            RegisterHotkeys: () => StartupHotkeys.Register(
+                CurrentSettings, _captureHotkey, TryRegisterDirectHotkey),
+            PublishShortcuts: PublishShortcuts,
+            ShowHotkeyWarning: ShowStartupWarning,
+            ShowFirstRun: ShowFirstRunPresentationIfDue));
+        FrozenOverlaySession.Trace($"App: startup ended in phase {_lifecycle.Phase}");
     }
 
     /// <summary>
-    /// Registers the direct-mode hotkeys at startup: only when the direct
-    /// mode is enabled and only the configured combinations — a legacy
-    /// installation (mode disabled, or no combination configured) registers
-    /// nothing, so an update never activates the direct mode on its own.
-    /// A combination that is taken by another application is left
-    /// unregistered (the configured value is preserved in the settings);
-    /// a single notice lists every combination that could not be
-    /// registered, and the remaining hotkeys keep working.
+    /// The startup's hotkey warning. Owned by the main window, so the
+    /// shutdown — which closes the main window — also ends the message
+    /// instead of leaving the process waiting for it to be dismissed.
     /// </summary>
-    private void RegisterDirectHotkeys()
+    private void ShowStartupWarning(string warning)
     {
-        if (!CurrentSettings.DirectModeEnabled)
+        if (IsShuttingDown)
         {
             return;
         }
 
-        var failures = new List<HotkeySetting>();
-        foreach (var slot in HotkeySlots.Direct)
+        if (!_launch.ShowWarningsNow)
         {
-            var configured = CurrentSettings.DirectSlot(slot);
-            if (configured is null)
-            {
-                continue;
-            }
-
-            if (!TryRegisterDirectHotkey(slot, configured))
-            {
-                failures.Add(configured);
-            }
+            // No modal message over the sign-in: the warning waits for the
+            // main window (RestoreMainWindow), whose hint already shows how
+            // to capture with what was registered.
+            _deferredStartupWarning = warning;
+            return;
         }
 
-        if (failures.Count > 0)
+        if (_mainWindow is { IsVisible: true } owner)
         {
-            MessageBox.Show(
-                $"O(s) atalho(s) {string.Join(", ", failures.Select(f => f.DisplayString))} não puderam ser registrados agora.\n" +
-                "Outro aplicativo pode já estar usando essa(s) combinação(ões).\n\n" +
-                "Os demais atalhos continuam ativos.",
-                "CapParse",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
+            MessageBox.Show(owner, warning, "CapParse", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        else
+        {
+            MessageBox.Show(warning, "CapParse", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -421,64 +491,113 @@ public partial class App : Application
     /// that could not be used suppresses the presentation and is never
     /// written from here (see <see cref="SettingsSession.BeginFirstRun"/>). The mode the
     /// user chooses in the presentation is applied when it is chosen (see
-    /// <see cref="ActivateDirectModeInFirstRun"/>); closing it without choosing
+    /// <see cref="ApplyFirstRunMode"/>); closing it without choosing
     /// changes nothing.
     /// </summary>
     private void ShowFirstRunPresentationIfDue()
     {
-        if (!_session.BeginFirstRun())
+        // A launch by Windows does not even mark the presentation as shown:
+        // it appears on the next manual launch.
+        if (IsShuttingDown || !_launch.ShowFirstRun || !_session.BeginFirstRun())
         {
             return;
         }
 
-        var howTo = ActiveHotkey is { } active
-            ? $"Inicie uma captura com {active.DisplayString}, ou pelo menu do ícone na bandeja (Capturar)."
-            : "Inicie uma captura pelo menu do ícone na bandeja (Capturar).";
-
-        new FirstRunWindow(howTo, ActivateDirectModeInFirstRun).Show();
+        // The file may already have the direct mode enabled: the texts
+        // describe the mode in force, not the one of a new installation.
+        new FirstRunWindow(
+            Shortcuts.FirstRunHowTo,
+            CurrentSettings.DirectModeEnabled,
+            ApplyFirstRunMode,
+            StartWithWindows.IsEnabled(_startup.GetState()),
+            _startup.IsAvailable ? SetStartWithWindows : null).Show();
     }
 
     /// <summary>
-    /// Applies the mode chosen in the first-run presentation through the
-    /// existing settings transaction (the same one the settings window
-    /// uses): the traditional mode and a deferred decision keep
-    /// <c>DirectModeEnabled</c> at the value of a new installation
-    /// (disabled), so they change nothing and register nothing; the direct
-    /// mode flips the flag through <see cref="ApplySettings"/> — the
-    /// presentation never creates a hotkey on its own, so the transaction
-    /// registers nothing and only persists the flag. Returns what really
-    /// happened, for the presentation to show.
+    /// The "start with Windows" choice of the tray item and the first-run
+    /// option: the same transaction as the settings window (automatic save:
+    /// never replaces content that was not understood), and the result says
+    /// what Windows has afterwards.
     /// </summary>
-    private string ActivateDirectModeInFirstRun()
+    private StartWithWindowsResult SetStartWithWindows(bool enabled)
     {
-        var edit = _session.BeginEdit();
-        edit.Pending.DirectModeEnabled = true;
+        if (IsShuttingDown)
+        {
+            return new StartWithWindowsResult(StartWithWindows.IsEnabled(_startup.GetState()), null, null);
+        }
+
+        var result = StartWithWindows.Choose(
+            _session, _startup, enabled, edit => ApplySettings(edit, SettingsSaveKind.Automatic));
+        FrozenOverlaySession.Trace(
+            $"Startup: choice {enabled} → outcome {result.Applied?.Outcome.ToString() ?? "entry only"}, in force {result.Enabled}");
+
+        // A choice that only repaired the entry raises no settings change.
+        UpdateTrayStartWithWindows();
+        _settingsWindow?.RefreshState();
+        return result;
+    }
+
+    /// <summary>The tray item: asks for the opposite of what Windows has now.</summary>
+    private void ToggleStartWithWindows()
+    {
+        if (IsShuttingDown)
+        {
+            return;
+        }
+
+        var result = SetStartWithWindows(!StartWithWindows.IsEnabled(_startup.GetState()));
+        if (result.Message is { } message && !IsShuttingDown)
+        {
+            MessageBox.Show(message, "CapParse", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void UpdateTrayStartWithWindows()
+        => _trayMenu?.SetStartWithWindows(StartWithWindows.IsEnabled(_startup.GetState()), _startup.IsAvailable);
+
+    /// <summary>
+    /// Applies the mode chosen in the first-run presentation through the
+    /// existing settings transaction (see <see cref="FirstRunMode"/>): the
+    /// direct choice turns the mode on, the traditional choice turns it off
+    /// — a file can have it on before the presentation — and a mode already
+    /// in force writes nothing. The presentation never creates a hotkey on
+    /// its own. Returns what really happened, for the presentation to show,
+    /// or null when nothing changed.
+    /// </summary>
+    private string? ApplyFirstRunMode(bool direct)
+    {
+        if (IsShuttingDown)
+        {
+            return null;
+        }
 
         // Automatic: the presentation may never replace content that was
         // not understood, not even after a backup.
-        var result = ApplySettings(edit, SettingsSaveKind.Automatic);
-        _session.EndEdit(edit);
+        var choice = FirstRunMode.Choose(
+            _session, direct, edit => ApplySettings(edit, SettingsSaveKind.Automatic));
 
-        var message = SettingsNotice.ForFirstRunDirectMode(result);
-        switch (result.Outcome)
+        if (choice is { Applied: { } result, Message: { } message })
         {
-            case SettingsApplyOutcome.Applied:
-                ShowTrayNotification("CapParse", message, WinForms.ToolTipIcon.Info);
-                break;
+            switch (result.Outcome)
+            {
+                case SettingsApplyOutcome.Applied:
+                    ShowTrayNotification("CapParse", message, WinForms.ToolTipIcon.Info);
+                    break;
 
-            case SettingsApplyOutcome.SaveFailed:
-                // The main window also shows why it was not saved.
-                ShowTrayNotification("CapParse", message, WinForms.ToolTipIcon.Warning);
-                break;
+                case SettingsApplyOutcome.SaveFailed:
+                    // The main window also shows why it was not saved.
+                    ShowTrayNotification("CapParse", message, WinForms.ToolTipIcon.Warning);
+                    break;
 
-            default:
-                // Nothing was applied: the main window keeps saying so after
-                // the presentation is closed.
-                _session.Report(message);
-                break;
+                default:
+                    // Nothing was applied: the main window keeps saying so
+                    // after the presentation is closed.
+                    _session.Report(message);
+                    break;
+            }
         }
 
-        return message;
+        return choice.Message;
     }
 
     private async void StartCapture(DirectAction action = DirectAction.None)
@@ -490,8 +609,10 @@ public partial class App : Application
         // arrive in the middle of it: this guard, set before the attempt
         // starts, is what keeps it from reentering. The guard is shared by
         // the traditional flow and the direct actions: no second capture
-        // of any kind can start while one is in flight.
-        if (_captureInFlight)
+        // of any kind can start while one is in flight. Nor while quitting:
+        // a WM_HOTKEY queued before "Sair" is processed after it, while
+        // the hotkeys are still registered until OnExit.
+        if (_captureInFlight || IsShuttingDown)
         {
             return;
         }
@@ -590,7 +711,7 @@ public partial class App : Application
             // can be processed while a session step is in flight) must not
             // pop an error dialog over an app that is quitting: the user
             // asked to exit, not to capture.
-            if (!Dispatcher.HasShutdownStarted)
+            if (!IsShuttingDown)
             {
                 // WPF's MessageBox has no Retry button; OK is the retry
                 // (Cancel dismisses the message and keeps the app idle).
@@ -632,14 +753,14 @@ public partial class App : Application
         // closed callback on the UI thread during shutdown: do not start a
         // new recognition (and a possible error dialog) in an app that is
         // quitting.
-        if (Dispatcher.HasShutdownStarted)
+        if (IsShuttingDown)
         {
             return;
         }
 
         var outcome = await RunRecognitionAsync(crop);
 
-        if (outcome.Failed && !Dispatcher.HasShutdownStarted)
+        if (outcome.Failed && !IsShuttingDown)
         {
             MessageBox.Show(
                 "Não foi possível reconhecer o texto na região capturada.\n\nTente novamente.",
@@ -726,7 +847,7 @@ public partial class App : Application
             // must not be reported as one.
             if (_ocrState.FailRun(runId))
             {
-                if (!Dispatcher.HasShutdownStarted)
+                if (!IsShuttingDown)
                 {
                     PublishOcrState();
                 }
@@ -765,7 +886,7 @@ public partial class App : Application
         // be triggered through the hotkeys and tray created there, so this
         // is a defensive check, not an expected path.
         var runner = _directRunner;
-        if (runner is null || Dispatcher.HasShutdownStarted)
+        if (runner is null || IsShuttingDown)
         {
             return;
         }
@@ -819,7 +940,7 @@ public partial class App : Application
     /// </summary>
     private void OnDirectFeedback(DirectFeedback feedback)
     {
-        if (Dispatcher.HasShutdownStarted)
+        if (IsShuttingDown)
         {
             return;
         }
@@ -841,7 +962,7 @@ public partial class App : Application
     /// </summary>
     private void ShowConfirmation(CaptureConfirmation? confirmation)
     {
-        if (confirmation is null || Dispatcher.HasShutdownStarted)
+        if (confirmation is null || IsShuttingDown)
         {
             return;
         }
@@ -877,7 +998,7 @@ public partial class App : Application
     /// </summary>
     private void NoteConfirmation(CaptureConfirmation? confirmation)
     {
-        if (confirmation is null || Dispatcher.HasShutdownStarted)
+        if (confirmation is null || IsShuttingDown)
         {
             return;
         }
@@ -956,47 +1077,16 @@ public partial class App : Application
         }
     }
 
-    private void RegisterCaptureHotkey()
+    /// <summary>
+    /// Tells the tray and the views that <see cref="Shortcuts"/> may have
+    /// changed. The tray menu and tooltip follow first, so every consumer
+    /// of the event sees a tray that already agrees with it.
+    /// </summary>
+    private void PublishShortcuts()
     {
-        // Called from OnStartup right after the coordinator is created; the
-        // guard is defensive, not an expected path.
-        var coordinator = _captureHotkey;
-        if (coordinator is null)
-        {
-            return;
-        }
-
-        var configured = CurrentSettings.CaptureHotkey;
-        coordinator.Start(CurrentSettings);
-
-        if (coordinator.Active is not null && coordinator.Active.Equals(configured))
-        {
-            return;
-        }
-
-        if (coordinator.Active is not null)
-        {
-            // The saved combination is unavailable right now (another
-            // application owns it); the default is active instead.
-            MessageBox.Show(
-                $"O atalho salvo ({configured.DisplayString}) não pôde ser registrado agora.\n" +
-                $"Outro aplicativo pode já estar usando esse atalho.\n\n" +
-                $"O atalho padrão ({HotkeySetting.Default.DisplayString}) está ativo.",
-                "CapParse",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
-            return;
-        }
-
-        // Nothing could be registered: the app keeps working through the
-        // tray instead of retrying in a loop.
-        MessageBox.Show(
-            $"O CapParse não conseguiu registrar o atalho global {configured.DisplayString}.\n" +
-            "Outro aplicativo pode já estar usando esse atalho.\n\n" +
-            "A captura continua disponível pelo ícone da bandeja.",
-            "CapParse",
-            MessageBoxButton.OK,
-            MessageBoxImage.Warning);
+        UpdateTrayCaptureItem();
+        UpdateTrayTooltip();
+        ShortcutsChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private bool TryRegisterHotkey(HotkeySetting setting)
@@ -1141,10 +1231,11 @@ public partial class App : Application
         // snapshot taken in step 1, and in direct mode that snapshot has
         // no capture registration, so the recovery chain can never bring
         // the traditional hotkey back while the mode is on.
+        // The views are told after the commit (OnSettingsChanged) or after
+        // the rollback below, never with the half-applied state.
         var captureOk = _captureHotkey is { } captureCoordinator
             ? captureCoordinator.ApplyPlan(CurrentSettings, pending)
             : true;
-        PublishOcrState();
 
         // 4) The direct-mode registrations: disabled mode unregisters every
         // slot (the configured combinations are preserved in the settings);
@@ -1159,8 +1250,26 @@ public partial class App : Application
             (slot, combination) => TryRegisterDirectHotkey(slot, combination),
             slot => _hotkey?.Unregister(slot));
 
-        // 5) Done, or roll everything back.
-        if (captureOk && direct.Succeeded)
+        // 5) The Windows startup entry, last: it is the only step outside
+        // the process, and it runs only when every hotkey is in place. A
+        // changed preference that Windows does not take rejects the whole
+        // change (the manager has already put the entry back).
+        string? failure = null;
+        if (!captureOk || !direct.Succeeded)
+        {
+            failure = !direct.Succeeded && direct.FailureMessage is { } failed
+                ? $"A combinação {failed} não pôde ser registrada. Outro aplicativo pode já estar usando essa combinação.\n" +
+                  "As configurações anteriores continuam ativas."
+                : "O novo atalho de captura não pôde ser registrado. Outro aplicativo pode já estar usando essa combinação.\n" +
+                  "As configurações anteriores continuam ativas.";
+        }
+        else
+        {
+            failure = StartWithWindows.Activate(CurrentSettings, pending, _startup);
+        }
+
+        // 6) Done, or roll everything back.
+        if (failure is null)
         {
             return null;
         }
@@ -1173,13 +1282,11 @@ public partial class App : Application
             (slot, combination) => TryRegisterDirectHotkey(slot, combination),
             slot => _hotkey?.Unregister(slot));
         _captureHotkey?.Restore(beforeCapture);
-        PublishOcrState();
+        // The recovery chain may have restored a different combination.
+        PublishShortcuts();
+        UpdateTrayStartWithWindows();
 
-        return !direct.Succeeded && direct.FailureMessage is { } failed
-            ? $"A combinação {failed} não pôde ser registrada. Outro aplicativo pode já estar usando essa combinação.\n" +
-              "As configurações anteriores continuam ativas."
-            : "O novo atalho de captura não pôde ser registrado. Outro aplicativo pode já estar usando essa combinação.\n" +
-              "As configurações anteriores continuam ativas.";
+        return failure;
     }
 
     private void ResumeHotkeys()
@@ -1195,7 +1302,7 @@ public partial class App : Application
 
         if (lost.Count > 0)
         {
-            PublishOcrState();
+            PublishShortcuts();
             _settingsWindow?.RefreshState();
         }
     }
@@ -1233,12 +1340,12 @@ public partial class App : Application
     /// </summary>
     private void OnSettingsChanged(AppSettings before, AppSettings after)
     {
-        // The committed mode just changed: the tray menu's "Capturar" item
-        // and the tooltip follow it right away (no restart needed) —
-        // saving is the only way the committed mode or the direct slots
-        // change at runtime.
-        UpdateTrayCaptureItem();
-        UpdateTrayTooltip();
+        // The committed mode or shortcuts may just have changed: the tray
+        // menu's "Capturar" item, the tooltip and the views follow right
+        // away (no restart needed) — applying settings is the only way the
+        // committed mode or the direct slots change at runtime.
+        PublishShortcuts();
+        UpdateTrayStartWithWindows();
 
         if (after.ThemePreference != before.ThemePreference)
         {
@@ -1264,8 +1371,7 @@ public partial class App : Application
         _hotkeyRecording?.EndNow();
         _settingsPendingDirectMode = pendingDirectMode;
         _captureHotkey?.ApplyPendingMode(CurrentSettings, pendingDirectMode);
-        UpdateTrayCaptureItem();
-        PublishOcrState();
+        PublishShortcuts();
     }
 
     /// <summary>
@@ -1280,9 +1386,16 @@ public partial class App : Application
     {
         _hotkeyRecording?.EndNow();
         _settingsPendingDirectMode = false;
+
+        // The shutdown closes the window too: re-registering a hotkey
+        // that OnExit is about to release would be work for nothing.
+        if (IsShuttingDown)
+        {
+            return;
+        }
+
         _captureHotkey?.SyncWithCommittedMode(CurrentSettings);
-        UpdateTrayCaptureItem();
-        PublishOcrState();
+        PublishShortcuts();
     }
 
     private void CreateTrayIcon()
@@ -1292,7 +1405,9 @@ public partial class App : Application
         // force the guard refuses the capture, whatever the item's visual
         // state a stale trigger may see.
         _trayMenu = new TrayMenu(
+            RestoreMainWindow,
             TryStartTraditionalCapture,
+            ToggleStartWithWindows,
             ShowSettings,
             ExitApplication);
 
@@ -1331,6 +1446,7 @@ public partial class App : Application
         // reflecting it too.
         UpdateTrayCaptureItem();
         UpdateTrayTooltip();
+        UpdateTrayStartWithWindows();
     }
 
     /// <summary>
@@ -1347,8 +1463,7 @@ public partial class App : Application
     {
         if (_trayMenu is { } menu)
         {
-            menu.SetCaptureEnabled(HotkeyTransaction.TraditionalCaptureAllowed(
-                CurrentSettings.DirectModeEnabled, _settingsPendingDirectMode));
+            menu.SetCaptureEnabled(Shortcuts.TraditionalCaptureAllowed);
         }
     }
 
@@ -1373,12 +1488,10 @@ public partial class App : Application
             return;
         }
 
-        var anySlotConfigured = HotkeySlots.Direct
-            .Any(slot => CurrentSettings.DirectSlot(slot) is not null);
-
+        var shortcuts = Shortcuts;
         icon.Text = DirectModeStatus.TrayTooltip(
-            CurrentSettings.DirectModeEnabled,
-            anySlotConfigured,
+            shortcuts.DirectModeEnabled,
+            shortcuts.AnyDirectSlotConfigured,
             _lastConfirmation?.Message);
     }
 
@@ -1395,7 +1508,7 @@ public partial class App : Application
 
     private void OnMainWindowClosing(object? sender, CancelEventArgs e)
     {
-        if (_isShuttingDown)
+        if (IsShuttingDown)
         {
             return;
         }
@@ -1418,7 +1531,7 @@ public partial class App : Application
     {
         // The NotifyIcon events fire on the UI thread, so the window can be
         // manipulated directly without a dispatcher hop.
-        if (_mainWindow is null)
+        if (_mainWindow is null || IsShuttingDown)
         {
             return;
         }
@@ -1434,6 +1547,13 @@ public partial class App : Application
         }
 
         _mainWindow.Activate();
+
+        // The warning a launch by Windows kept from the sign-in, once.
+        if (_deferredStartupWarning is { } warning)
+        {
+            _deferredStartupWarning = null;
+            MessageBox.Show(_mainWindow, warning, "CapParse", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     /// <summary>
@@ -1445,6 +1565,11 @@ public partial class App : Application
     /// </summary>
     internal void ShowSettings()
     {
+        if (IsShuttingDown)
+        {
+            return;
+        }
+
         if (_settingsWindow is null)
         {
             var edit = _session.BeginEdit();
@@ -1462,23 +1587,21 @@ public partial class App : Application
         _settingsWindow.Activate();
     }
 
+    /// <summary>
+    /// The tray's "Sair". Recording the shutdown first is what stops a
+    /// startup suspended in a modal message, a queued hotkey or a later
+    /// step from doing anything once the user asked to quit; a repeated
+    /// request (a second queued click) does nothing.
+    /// </summary>
     private void ExitApplication()
     {
-        _isShuttingDown = true;
-
-        if (_trayIcon is not null)
+        if (!_lifecycle.BeginShutdown())
         {
-            var icon = _trayIcon.Icon;
-            _trayIcon.Visible = false;
-            _trayIcon.Dispose();
-            _trayIcon = null;
-            icon?.Dispose();
-
-            // Diagnostic: the only path that hides/disposes the icon. If a
-            // trace shows a BalloonTipClosed right after this line, the
-            // close came from the exit, not from the shell.
-            FrozenOverlaySession.Trace("TrayIcon: hidden and disposed (application exit)");
+            return;
         }
+
+        FrozenOverlaySession.Trace("App: shutdown requested (tray exit)");
+        DisposeTrayIcon();
 
         if (_traceBroadcastWindow is not null)
         {
@@ -1498,8 +1621,39 @@ public partial class App : Application
         Shutdown();
     }
 
+    private void DisposeTrayIcon()
+    {
+        if (_trayIcon is null)
+        {
+            return;
+        }
+
+        var icon = _trayIcon.Icon;
+        _trayIcon.Visible = false;
+        _trayIcon.Dispose();
+        _trayIcon = null;
+        icon?.Dispose();
+
+        // Diagnostic: the only path that hides/disposes the icon. If a
+        // trace shows a BalloonTipClosed right after this line, the
+        // close came from the exit, not from the shell.
+        FrozenOverlaySession.Trace("TrayIcon: hidden and disposed (application exit)");
+    }
+
     protected override void OnExit(ExitEventArgs e)
     {
+        // A shutdown that did not come from the tray (the end of the
+        // Windows session, for example) is recorded here, so nothing that
+        // still runs during the cleanup starts new work.
+        if (_lifecycle.BeginShutdown())
+        {
+            FrozenOverlaySession.Trace("App: shutdown without the tray exit");
+        }
+
+        // Safety net, like the trace and toast windows below: the tray
+        // icon never outlives the process.
+        DisposeTrayIcon();
+
         // Stop any in-flight recognition before its engine is released
         // below. The library cancels between its pipeline stages, so the
         // native inference is normally interrupted promptly; if it is

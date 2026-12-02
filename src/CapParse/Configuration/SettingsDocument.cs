@@ -98,7 +98,12 @@ internal static class SettingsDocument
         new SettingsField<string>(
             nameof(AppSettings.DirectSaveFolder), "pasta de salvamento",
             s => s.DirectSaveFolder, (s, v) => s.DirectSaveFolder = v,
-            TryReadString, (w, v, _) => w.WriteStringValue(v))
+            TryReadString, (w, v, _) => w.WriteStringValue(v)),
+
+        new SettingsField<bool>(
+            nameof(AppSettings.StartWithWindowsEnabled), "iniciar com o Windows",
+            s => s.StartWithWindowsEnabled, (s, v) => s.StartWithWindowsEnabled = v,
+            TryReadBoolean, WriteBoolean)
     };
 
     /// <summary>Interprets the content of a settings file. Never throws.</summary>

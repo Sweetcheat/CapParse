@@ -635,6 +635,53 @@
                     </Grid>
                 </Border>
 
+                <!-- Start with Windows: the pending preference (Windows is
+                     changed only when the settings are saved, and a failure
+                     keeps the previous state); the note says what Windows
+                     really has when it differs from the saved preference. -->
+                <Border Margin="0,12,0,0"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8">
+                    <Grid Margin="16">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0">
+                            <TextBlock Text="Iniciar com o Windows"
+                                       Style="{StaticResource PaneHeaderStyle}"
+                                       VerticalAlignment="Center" />
+                            <ToggleButton x:Name="StartWithWindowsToggle"
+                                          Style="{StaticResource ToggleSwitchStyle}"
+                                          Content="Ativar"
+                                          AutomationProperties.Name="Iniciar com o Windows"
+                                          HorizontalAlignment="Right"
+                                          VerticalAlignment="Center"
+                                          Checked="StartWithWindowsToggle_Toggled"
+                                          Unchecked="StartWithWindowsToggle_Toggled" />
+                        </Grid>
+
+                        <TextBlock Grid.Row="1"
+                                   Margin="0,4,0,0"
+                                   FontSize="13"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   Text="Inicia automaticamente com o Windows, sempre minimizado na bandeja." />
+
+                        <TextBlock x:Name="StartWithWindowsNote"
+                                   Grid.Row="2"
+                                   Margin="0,6,0,0"
+                                   FontSize="13"
+                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap"
+                                   Visibility="Collapsed" />
+                    </Grid>
+                </Border>
+
                 <!-- Theme: the pending preference (Sistema/Claro/Escuro).
                      The selection is applied when the settings are saved. -->
                 <Border Margin="0,12,0,0"

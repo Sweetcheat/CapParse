@@ -97,6 +97,39 @@ public static class SettingsNotice
             "O Modo Direto não foi ativado. " + result.Message
     };
 
+    /// <summary>A "start with Windows" change that Windows did not take: nothing changed.</summary>
+    public static string ForStartWithWindowsFailure(bool enabled, string? reason)
+        => (reason ?? (enabled
+                ? "Não foi possível adicionar o CapParse à inicialização do Windows."
+                : "Não foi possível remover o CapParse da inicialização do Windows."))
+           + " As configurações anteriores continuam ativas.";
+
+    /// <summary>A "start with Windows" change in force whose preference could not be saved.</summary>
+    public static string ForStartWithWindowsSessionOnly(bool enabled)
+        => (enabled
+               ? "O CapParse foi adicionado à inicialização do Windows, mas a escolha não pôde ser salva"
+               : "O CapParse foi removido da inicialização do Windows, mas a escolha não pôde ser salva")
+           + "; na próxima abertura, a inicialização volta a seguir o arquivo de configurações.";
+
+    /// <summary>The first run's direct choice when the mode was already in force.</summary>
+    public const string FirstRunDirectAlreadyActive =
+        "O Modo Direto já está ativo. Confira os atalhos em Configurações.";
+
+    /// <summary>The outcome of choosing the traditional mode in the first run, over an active direct mode.</summary>
+    public static string ForFirstRunTraditionalMode(SettingsApplyResult result) => result.Outcome switch
+    {
+        SettingsApplyOutcome.Applied =>
+            "Modo Tradicional ativado: o Modo Direto foi desativado.",
+        SettingsApplyOutcome.SaveFailed =>
+            "Modo Tradicional ativado apenas nesta sessão: a escolha não pôde ser salva, " +
+            "e o Modo Direto volta na próxima abertura.",
+        SettingsApplyOutcome.Refused =>
+            "O Modo Tradicional não foi ativado: o arquivo de configurações não pôde ser atualizado com segurança. " +
+            "O Modo Direto continua ativo; desative-o nas Configurações.",
+        _ =>
+            "O Modo Tradicional não foi ativado; o Modo Direto continua ativo. " + result.Message
+    };
+
     /// <summary>The notice of the first run's own save.</summary>
     public static string? ForFirstRun(SettingsSaveStatus status) => status switch
     {

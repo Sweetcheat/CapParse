@@ -1,4 +1,5 @@
 using System.Windows;
+using CapParse.Configuration;
 
 namespace CapParse;
 
@@ -13,11 +14,15 @@ public enum FirstRunModeChoice
 {
     /// <summary>
     /// No choice was made (the window was closed or "Agora não" was
-    /// clicked): the traditional mode is kept.
+    /// clicked): the mode in force is kept — the traditional mode, unless
+    /// the settings file already had the direct mode enabled.
     /// </summary>
     Deferred,
 
-    /// <summary>The traditional flow: the result window and its buttons.</summary>
+    /// <summary>
+    /// The traditional flow: the result window and its buttons. Over an
+    /// active direct mode, choosing it turns the direct mode off.
+    /// </summary>
     Traditional,
 
     /// <summary>
@@ -34,7 +39,7 @@ public enum FirstRunModeChoice
 /// tray menu) and the choice between the traditional mode and the direct
 /// mode (or deferring the decision). It is shown only on the first run
 /// (the app records that) and is skippable: closing the window without
-/// choosing keeps the traditional mode, so a dismissed presentation never
+/// choosing keeps the mode in force, so a dismissed presentation never
 /// changes a setting, never creates a hotkey and never blocks the normal
 /// use of the application.
 /// </summary>
@@ -54,26 +59,60 @@ public partial class FirstRunWindow : Window
 
     // The mode the user chose in the presentation. Deferred is the
     // default: closing the window without choosing (the X button, Esc)
-    // keeps the traditional mode, so the presentation can never leave a
+    // keeps the mode in force, so the presentation can never leave a
     // partial change behind.
     public FirstRunModeChoice Choice { get; private set; } = FirstRunModeChoice.Deferred;
 
-    // Applies the direct mode and returns what really happened.
-    private readonly Func<string> _activateDirectMode;
+    // Applies the chosen mode (true: direct) and returns what really
+    // happened, or null when nothing had to change.
+    private readonly Func<bool, string?> _applyMode;
+
+    // Applies the "start with Windows" choice; independent of the mode.
+    private readonly Func<bool, StartWithWindowsResult>? _setStartWithWindows;
+
+    // Set while the toggle is moved to the real state, so that is not
+    // taken as a new choice.
+    private bool _showingStartWithWindows;
 
     /// <param name="howToCapture">
     /// The line that tells the user how to start a capture, already
-    /// adapted to the hotkey that is active at startup.
+    /// adapted to the shortcuts in force.
     /// </param>
-    /// <param name="activateDirectMode">
-    /// Applies the direct mode when it is chosen and returns the message
-    /// that describes the outcome, successful or not.
+    /// <param name="directModeActive">
+    /// The direct mode is already in force (the settings file had it
+    /// enabled): "Agora não" keeps it, and the note says so.
     /// </param>
-    public FirstRunWindow(string howToCapture, Func<string> activateDirectMode)
+    /// <param name="applyMode">
+    /// Applies the chosen mode (true: direct, false: traditional) and
+    /// returns the message that describes the outcome, successful or not,
+    /// or null when the mode was already in force and nothing changed.
+    /// </param>
+    /// <param name="startWithWindows">
+    /// Whether Windows starts CapParse now (the option starts there; off on
+    /// a new installation).
+    /// </param>
+    /// <param name="setStartWithWindows">
+    /// Applies the "start with Windows" choice and returns what Windows has
+    /// afterwards; null leaves the option disabled.
+    /// </param>
+    public FirstRunWindow(
+        string howToCapture,
+        bool directModeActive,
+        Func<bool, string?> applyMode,
+        bool startWithWindows = false,
+        Func<bool, StartWithWindowsResult>? setStartWithWindows = null)
     {
-        _activateDirectMode = activateDirectMode;
+        _applyMode = applyMode;
+        _setStartWithWindows = setStartWithWindows;
         InitializeComponent();
         HowToCaptureText.Text = howToCapture;
+        ShowStartWithWindows(startWithWindows);
+        StartWithWindowsToggle.IsEnabled = setStartWithWindows is not null;
+        if (directModeActive)
+        {
+            DeferNoteText.Text =
+                "Agora não mantém o Modo Direto, que já está ativo. Você pode mudar essa escolha em Configurações.";
+        }
 
         // The window sizes itself to its content (SizeToContent="Height"),
         // which keeps every paragraph and the button visible. The
@@ -93,25 +132,34 @@ public partial class FirstRunWindow : Window
         => Math.Max(MinimumContentHeight, workAreaHeight - ChromeReserve);
 
     private void TraditionalButton_Click(object sender, RoutedEventArgs e)
-        => ChooseAndClose(FirstRunModeChoice.Traditional);
+        => Choose(FirstRunModeChoice.Traditional);
 
     private void DirectButton_Click(object sender, RoutedEventArgs e)
-        => ActivateDirectMode();
+        => Choose(FirstRunModeChoice.Direct);
 
     private void DeferButton_Click(object sender, RoutedEventArgs e)
         => ChooseAndClose(FirstRunModeChoice.Deferred);
 
     /// <summary>
-    /// Choosing the direct mode applies it right away, and does not close
-    /// the window: the choice card is replaced by the outcome, so the user
-    /// sees what really happened (the tray balloon that reports the same
-    /// fact is fire-and-forget and easy to miss). Nothing is announced
-    /// before the mode was applied, and closing the window applies nothing.
+    /// A mode choice is applied right away. When something had to be
+    /// applied, the window does not close: the choice card is replaced by
+    /// the outcome, so the user sees what really happened (the tray balloon
+    /// that reports the same fact is fire-and-forget and easy to miss).
+    /// Nothing is announced before the mode was applied, and closing the
+    /// window applies nothing. A choice that was already in force closes
+    /// the presentation.
     /// </summary>
-    private void ActivateDirectMode()
+    private void Choose(FirstRunModeChoice choice)
     {
-        Choice = FirstRunModeChoice.Direct;
-        DirectConfirmationMessage.Text = _activateDirectMode();
+        Choice = choice;
+        var outcome = _applyMode(choice == FirstRunModeChoice.Direct);
+        if (outcome is null)
+        {
+            Close();
+            return;
+        }
+
+        DirectConfirmationMessage.Text = outcome;
         ChoiceCard.Visibility = Visibility.Collapsed;
         DirectConfirmationCard.Visibility = Visibility.Visible;
         CloseButton.Focus();
@@ -119,6 +167,31 @@ public partial class FirstRunWindow : Window
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)
         => Close();
+
+    /// <summary>
+    /// The "start with Windows" option is applied when it is toggled (the
+    /// mode choice is not involved), and the toggle then shows what Windows
+    /// really has: a failure moves it back and says why.
+    /// </summary>
+    private void StartWithWindowsToggle_Toggled(object sender, RoutedEventArgs e)
+    {
+        if (_showingStartWithWindows || _setStartWithWindows is null)
+        {
+            return;
+        }
+
+        var result = _setStartWithWindows(StartWithWindowsToggle.IsChecked == true);
+        ShowStartWithWindows(result.Enabled);
+        StartWithWindowsMessage.Text = result.Message ?? string.Empty;
+        StartWithWindowsMessage.Visibility = result.Message is null ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private void ShowStartWithWindows(bool enabled)
+    {
+        _showingStartWithWindows = true;
+        StartWithWindowsToggle.IsChecked = enabled;
+        _showingStartWithWindows = false;
+    }
 
     private void ChooseAndClose(FirstRunModeChoice choice)
     {

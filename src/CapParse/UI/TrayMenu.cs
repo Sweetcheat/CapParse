@@ -12,8 +12,9 @@ namespace CapParse.UI;
 /// entry point, which applies the same guard — so the visual state and the
 /// action can never disagree: a disabled item reached by a stale click, an
 /// old callback, or any other path can never start a traditional capture
-/// while the direct mode is in force. The other items (settings, exit) are
-/// mode-independent and always available.
+/// while the direct mode is in force. The other items (open, start with
+/// Windows, settings, exit) are mode-independent; "Iniciar com o Windows"
+/// shows the state Windows really has (<see cref="SetStartWithWindows"/>).
 ///
 /// All items are plain <see cref="ToolStripMenuItem"/>s with injected
 /// callbacks, so the menu's real behavior (which item does what, the
@@ -23,14 +24,31 @@ namespace CapParse.UI;
 /// </summary>
 public sealed class TrayMenu
 {
-    public TrayMenu(Action onCapture, Action onSettings, Action onExit)
+    public TrayMenu(
+        Action onOpen,
+        Action onCapture,
+        Action onToggleStartWithWindows,
+        Action onSettings,
+        Action onExit)
     {
+        ArgumentNullException.ThrowIfNull(onOpen);
         ArgumentNullException.ThrowIfNull(onCapture);
+        ArgumentNullException.ThrowIfNull(onToggleStartWithWindows);
         ArgumentNullException.ThrowIfNull(onSettings);
         ArgumentNullException.ThrowIfNull(onExit);
 
+        // The way back to the main window when the application started
+        // minimized with Windows (the double click does the same).
+        OpenItem = new ToolStripMenuItem("Abrir CapParse");
+        OpenItem.Click += (_, _) => onOpen();
+
         CaptureItem = new ToolStripMenuItem("Capturar");
         CaptureItem.Click += (_, _) => onCapture();
+
+        // Not CheckOnClick: the check mark is set by the application from
+        // what Windows really has after the change, never assumed.
+        StartWithWindowsItem = new ToolStripMenuItem("Iniciar com o Windows");
+        StartWithWindowsItem.Click += (_, _) => onToggleStartWithWindows();
 
         SettingsItem = new ToolStripMenuItem("Configurações");
         SettingsItem.Click += (_, _) => onSettings();
@@ -38,9 +56,32 @@ public sealed class TrayMenu
         ExitItem = new ToolStripMenuItem("Sair");
         ExitItem.Click += (_, _) => onExit();
 
+        Menu.Items.Add(OpenItem);
         Menu.Items.Add(CaptureItem);
+        Menu.Items.Add(new ToolStripSeparator());
+        Menu.Items.Add(StartWithWindowsItem);
         Menu.Items.Add(SettingsItem);
+        Menu.Items.Add(new ToolStripSeparator());
         Menu.Items.Add(ExitItem);
+    }
+
+    /// <summary>The "Abrir CapParse" item: it restores the main window.</summary>
+    public ToolStripMenuItem OpenItem { get; }
+
+    /// <summary>
+    /// The "Iniciar com o Windows" item: checked when Windows starts this
+    /// executable at sign-in; a click asks for the opposite.
+    /// </summary>
+    public ToolStripMenuItem StartWithWindowsItem { get; }
+
+    /// <summary>
+    /// Shows whether Windows starts CapParse; an unavailable feature (a
+    /// Debug copy without an isolated profile) disables the item.
+    /// </summary>
+    public void SetStartWithWindows(bool enabled, bool available)
+    {
+        StartWithWindowsItem.Checked = enabled;
+        StartWithWindowsItem.Enabled = available;
     }
 
     /// <summary>The menu the application attaches to the tray icon.</summary>

@@ -145,8 +145,9 @@ public class FirstRunWindowTests
         {
             FirstRunWindow window = null!;
             var applied = 0;
-            window = new FirstRunWindow("x", () =>
+            window = new FirstRunWindow("x", false, direct =>
             {
+                Assert.True(direct);
                 applied++;
                 var card = (Border)window.FindName("DirectConfirmationCard");
                 var message = (TextBlock)window.FindName("DirectConfirmationMessage");
@@ -170,7 +171,8 @@ public class FirstRunWindowTests
     {
         RunOnStaThread(() =>
         {
-            var window = new FirstRunWindow("x", () => throw new InvalidOperationException("applied"));
+            var window = new FirstRunWindow(
+                "x", false, direct => direct ? throw new InvalidOperationException("applied") : null);
             if (button is not null)
             {
                 Click(window, button);
@@ -206,13 +208,12 @@ public class FirstRunWindowTests
         RunOnStaThread(() =>
         {
             SettingsApplyResult? result = null;
-            var window = new FirstRunWindow("x", () =>
+            var window = new FirstRunWindow("x", false, direct =>
             {
-                var edit = session.BeginEdit();
-                edit.Pending.DirectModeEnabled = true;
-                result = session.Apply(
-                    edit, SettingsSaveKind.Automatic, _ => failure == "reject" ? "em uso" : null);
-                return SettingsNotice.ForFirstRunDirectMode(result);
+                var choice = FirstRunMode.Choose(session, direct, edit => session.Apply(
+                    edit, SettingsSaveKind.Automatic, _ => failure == "reject" ? "em uso" : null));
+                result = choice.Applied;
+                return choice.Message;
             });
             Click(window, "DirectButton");
 
@@ -233,6 +234,93 @@ public class FirstRunWindowTests
                 directory.AssertUntouched(original);
             }
         });
+    }
+
+    [Fact]
+    public void Traditional_ThatHadToBeApplied_ShowsTheOutcome_WithoutClosing()
+    {
+        // T3: over an active direct mode, the traditional choice is applied
+        // like the direct one, and the card tells what really happened.
+        RunOnStaThread(() =>
+        {
+            bool? requested = null;
+            var window = new FirstRunWindow("x", true, direct =>
+            {
+                requested = direct;
+                return "Modo Tradicional ativado: o Modo Direto foi desativado.";
+            });
+            var closed = false;
+            window.Closed += (_, _) => closed = true;
+
+            Click(window, "TraditionalButton");
+
+            Assert.False(requested);
+            Assert.False(closed);
+            Assert.Equal(FirstRunModeChoice.Traditional, window.Choice);
+            Assert.Equal(Visibility.Collapsed, ((Border)window.FindName("ChoiceCard")).Visibility);
+            Assert.Equal(
+                "Modo Tradicional ativado: o Modo Direto foi desativado.",
+                ((TextBlock)window.FindName("DirectConfirmationMessage")).Text);
+        });
+    }
+
+    [Theory]
+    [InlineData(false, "Agora não continua com o Modo Tradicional.")]
+    [InlineData(true, "Agora não mantém o Modo Direto, que já está ativo.")]
+    public void DeferNote_DescribesTheModeThatIsKept(bool directModeActive, string start)
+    {
+        RunOnStaThread(() =>
+        {
+            var window = new FirstRunWindow("x", directModeActive, _ => throw new InvalidOperationException("applied"));
+
+            Assert.StartsWith(start, ((TextBlock)window.FindName("DeferNoteText")).Text);
+            Click(window, "DeferButton");
+            Assert.Equal(FirstRunModeChoice.Deferred, window.Choice);
+        });
+    }
+
+    [Theory]
+    [InlineData(null, SettingsApplyOutcome.Applied, false)]
+    [InlineData("write", SettingsApplyOutcome.SaveFailed, false)]
+    [InlineData("lock", SettingsApplyOutcome.Refused, true)]
+    public void Traditional_OverADirectModeFile_TheCardTellsTheRealOutcome(
+        string? failure, SettingsApplyOutcome expected, bool directAfter)
+    {
+        using var directory = new SettingsTestDirectory();
+        directory.Write(FirstRunModeTests.DirectPendingFirstRunJson);
+        var files = new FaultyFileSystem();
+        var session = new SettingsSession(directory.Store(files));
+        Assert.True(session.BeginFirstRun());
+        files.Before = (operation, _) =>
+        {
+            if (operation == failure)
+            {
+                throw operation == "lock"
+                    ? new System.IO.IOException("held", unchecked((int)0x80070020))
+                    : new System.IO.IOException("disk full");
+            }
+        };
+
+        RunOnStaThread(() =>
+        {
+            SettingsApplyResult? result = null;
+            var window = new FirstRunWindow("x", session.Settings.DirectModeEnabled, direct =>
+            {
+                var choice = FirstRunMode.Choose(session, direct, edit => session.Apply(
+                    edit, SettingsSaveKind.Automatic, _ => null));
+                result = choice.Applied;
+                return choice.Message;
+            });
+            Click(window, "TraditionalButton");
+
+            Assert.Equal(expected, result!.Outcome);
+            var message = ((TextBlock)window.FindName("DirectConfirmationMessage")).Text;
+            Assert.Equal(!directAfter, message.StartsWith("Modo Tradicional ativado"));
+            Assert.Equal(directAfter, session.Settings.DirectModeEnabled);
+        });
+
+        files.Before = null;
+        Assert.Equal(expected != SettingsApplyOutcome.Applied, directory.Store().Load().Settings.DirectModeEnabled);
     }
 
     [Fact]
@@ -290,7 +378,7 @@ public class FirstRunWindowTests
     private const string Outcome = "resultado real";
 
     private static FirstRunWindow NewWindow()
-        => new("Inicie uma captura com Ctrl + Shift + X.", () => Outcome);
+        => new("Inicie uma captura com Ctrl + Shift + X.", false, direct => direct ? Outcome : null);
 
     private static void Click(FirstRunWindow window, string button)
         => ((Button)window.FindName(button)).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
