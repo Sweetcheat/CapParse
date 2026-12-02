@@ -1231,7 +1231,7 @@ Esta seção é o ponto de entrada de uma nova sessão. Reescrita na consolidaç
 
 ## 50.2 Estado do repositório (atualizado na preparação da beta.4 — §78)
 
-> **Estado vigente (2026-12-02):** esta subseção é histórica até a beta.4. Desde então, a beta.4 foi publicada (tag `v0.1.0-beta.4` → `9c3ec63`, `a859dee` marca a publicação) e foram publicados em `origin/main`: R2 (`54e49e1`), R3 (`7e456b4`) e as Missões 08 e 09 (código em `cd0831d`, documentação em `7a78b36`). Esse conjunto está sendo preparado como **`v0.1.0-beta.5`** (`<Version>` já em `0.1.0-beta.5` no commit de preparação); ainda não está em nenhum pacote, e o pacote, a tag e a release dependem de autorização. Ver §79–§81.
+> **Estado vigente (2026-12-02):** esta subseção é histórica até a beta.4. Desde então, a beta.4 foi publicada (tag `v0.1.0-beta.4` → `9c3ec63`, `a859dee` marca a publicação) e foram publicados em `origin/main`: R2 (`54e49e1`), R3 (`7e456b4`) e as Missões 08 e 09 (código em `cd0831d`, documentação em `7a78b36`). Esse conjunto foi publicado como **`v0.1.0-beta.5`** (pre-release, tag `v0.1.0-beta.5` → `ce35241`, 2026-12-02; dados do pacote em §82). Ver §79–§82.
 
 - Branch: `main`; HEAD local = `origin/main` = `df87fdf` (docs: update README and development documentation) — os três commits das Etapas 1/2 (`07fa7ea`, `632c671`, `df87fdf`) foram **publicados** em `origin/main` (push de 2026-10-28).
 - Working tree: **limpo ao iniciar a sessão da beta.4**; a sessão atual (preparação da v0.1.0-beta.4, §78) altera apenas `src/CapParse/CapParse.csproj` (bump de versão), `README.md` e `docs/development.md` — commitado no commit de preparação da beta.4 (mensagem `chore: prepare beta.4 release`), sem push.
@@ -3209,3 +3209,28 @@ Roteiro usado no perfil isolado de Debug (o `Run` real não é tocado; a entrada
 - Uma escolha pela bandeja com o arquivo parcialmente não compreendido é recusada (gravação automática); a mensagem orienta a usar as Configurações.
 - Versões misturadas: uma versão anterior que salve as configurações (a beta.4 e anteriores regravam o arquivo inteiro) descarta `StartWithWindowsEnabled`; no início seguinte desta versão, a preferência lida é desligada e a entrada é removida.
 - Não validados com binários Release: a execução com `--autostart` e o pacote single-file gerado pelo script de publicação. Ambos exigem o settings real e ficam para a preparação da beta, com decisão específica do usuário.
+
+---
+
+# 82. Publicação da v0.1.0-beta.5
+
+Publicada em 2026-12-02 como **pre-release**. Contém R2, R3 e as Missões 08 e 09 (§79–§81).
+
+## 82.1 Dados da publicação
+
+- **Tag:** `v0.1.0-beta.5`, anotada (objeto `17e4499`) → commit de preparação `ce35241` (`chore: prepare beta.5 release`), o mesmo registrado no binário (`ProductVersion` `0.1.0-beta.5+ce35241c4116de904830e382110647afd7832b23`).
+- **Release:** https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5 — nome `CapParse v0.1.0-beta.5`, `prerelease: true`, `draft: false`, `published_at` `2026-12-02T13:11:58Z` (API pública do GitHub). A release foi criada pelo usuário pela interface web (o GitHub CLI não está instalado neste ambiente). Ela foi publicada inicialmente como estável e marcada como pre-release em seguida, também pelo usuário; a API confirmou `prerelease: true` antes do registro desta seção.
+- **Pacote:** `CapParse-v0.1.0-beta.5-win-x64.zip`, 104.778.470 bytes, SHA-256 `0d6a4e86a6a4f4193a26a61ae88a87ed340aa7e99baa7cd31f85fac5f900e7dc`. O asset da release tem estado `uploaded`, o mesmo tamanho e o `digest` `sha256:` igual ao pacote local. Download: https://github.com/Sweetcheat/CapParse/releases/download/v0.1.0-beta.5/CapParse-v0.1.0-beta.5-win-x64.zip
+
+## 82.2 Pacote
+
+- Gerado pelo script oficial `build/publish-win-x64.ps1` a partir de `ce35241`: build Release com 0 erros (só o aviso preexistente xUnit2020), **909/909** testes Release, publish win-x64 self-contained single-file, remoção dos 3 modelos v5 não usados.
+- Conteúdo (5 entradas, como na beta.4): `CapParse.exe` (191.906.966 bytes) e os modelos `models\v5\ch_PP-LCNet_x0_25_textline_ori_cls_mobile.onnx`, `models\v6\PP-OCRv6_det_small.onnx`, `models\v6\PP-OCRv6_rec_small.onnx`, `models\v6\ppocrv6_dict.txt`. Cada entrada é idêntica à saída do publish; os modelos são idênticos aos do repositório e aos da beta.4. Sem PDB, `.lib` ou arquivos de desenvolvimento.
+- Executável inspecionado sem executar: bundle single-file com o runtime e as nativas embutidos; `CapParse.dll` do publish embutido byte a byte; textos das Missões 08/09 presentes; nenhuma cadeia ou tipo do perfil isolado de Debug.
+- Os ZIPs da beta.3 e da beta.4 em `build/dist` ficaram inalterados (conferidos por hash).
+- Validação manual do pacote pelo usuário (relato, 2026-12-02): inicialização normal; ativar "Iniciar com o Windows" adiciona o CapParse aos Aplicativos de Inicialização do Gerenciador de Tarefas e desativar remove a entrada; fluxo de inicialização correto.
+
+## 82.3 Documentação
+
+- README (PT/EN): beta.5 como pacote publicado (pre-release), selo, "Como executar a beta 5" / "Running beta 5" com os links da release e do ZIP e o SHA-256; a beta.4 permanece citada com o seu SHA-256.
+- Notas da release (PT/EN) publicadas na própria release: novidades, correções, limitações conhecidas, instruções de execução e atualização, tamanho e SHA-256.

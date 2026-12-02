@@ -5,15 +5,13 @@
 <h1 align="center">CapParse</h1>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-v0.1.0--beta.4-2e6be6" alt="Versão: v0.1.0-beta.4" />
+  <img src="https://img.shields.io/badge/version-v0.1.0--beta.5-2e6be6" alt="Versão: v0.1.0-beta.5" />
   <img src="https://img.shields.io/badge/plataforma-Windows%20x64-555555" alt="Plataforma: Windows x64" />
 </p>
 
 Utilitário desktop para Windows, **local-first**: capture uma região da tela e transforme o conteúdo visual em texto utilizável. O OCR roda 100% localmente, sem conta e sem nuvem.
 
-> **Estado atual:** o projeto está em desenvolvimento ativo. O pacote publicado é o **beta** [`v0.1.0-beta.4`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.4) — **Modo Direto** (atalhos por ação e escolha do modo na primeira execução), **confirmação visual própria** (toast) do resultado das capturas, **tooltip do ícone da bandeja** com o último resultado e correção da demora/falha na cópia de texto para a área de transferência. Os pacotes anteriores (`v0.1.0-beta.1` a `v0.1.0-beta.3`) não incluem essas novidades — veja as [limitações conhecidas](#limitações-conhecidas) e [Modo Direto](#modo-direto).
->
-> **Em preparação — `v0.1.0-beta.5`:** **iniciar com o Windows** (sempre minimizado na bandeja), item **Abrir CapParse** na bandeja, dica de atalhos coerente com o modo em vigor, primeira execução que aplica de fato o modo escolhido e proteções na gravação das configurações. Essas funções ainda não estão em nenhum pacote publicado; os itens marcados "(a partir da `v0.1.0-beta.5`)" abaixo dependem dessa versão.
+> **Estado atual:** o projeto está em desenvolvimento ativo. O pacote publicado é o **beta (pre-release)** [`v0.1.0-beta.5`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5) — **iniciar com o Windows** (sempre minimizado na bandeja), item **Abrir CapParse** na bandeja, dica de atalhos coerente com o modo em vigor, primeira execução que aplica de fato o modo escolhido e proteções na gravação das configurações. Os itens marcados "(a partir da `v0.1.0-beta.5`)" abaixo não existem nos pacotes anteriores; a [`v0.1.0-beta.4`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.4) trouxe o **Modo Direto**, a **confirmação visual própria** (toast) e o **tooltip do ícone da bandeja** com o último resultado — veja as [limitações conhecidas](#limitações-conhecidas), [Iniciar com o Windows](#iniciar-com-o-windows) e [Modo Direto](#modo-direto).
 
 [Português](#português) | [English](#english)
 
@@ -68,16 +66,20 @@ O CapParse segue o conceito **Capture → Understand → Act**:
 
 > A compatibilidade foi verificada no computador de desenvolvimento. O beta está sendo distribuído justamente para validar outros computadores — se algo não funcionar no seu, isso é um **bug a reportar**, não necessariamente incompatibilidade.
 
-### Como executar a beta 4
+### Como executar a beta 5
 
-1. Baixe o arquivo `.zip` da [release `v0.1.0-beta.4`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.4) ([link direto para o ZIP](https://github.com/Sweetcheat/CapParse/releases/download/v0.1.0-beta.4/CapParse-v0.1.0-beta.4-win-x64.zip)) e extraia em uma pasta (por exemplo, `CapParse`);
+1. Baixe o arquivo `.zip` da [release `v0.1.0-beta.5`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5) (pre-release; [link direto para o ZIP](https://github.com/Sweetcheat/CapParse/releases/download/v0.1.0-beta.5/CapParse-v0.1.0-beta.5-win-x64.zip)) e extraia em uma pasta (por exemplo, `CapParse`);
 2. Se o Windows avisar (SmartScreen), clique em **Mais informações** → **Executar assim mesmo** — o pacote não é assinado digitalmente;
 3. Execute `CapParse.exe`;
 4. O aplicativo fica minimizado na bandeja do sistema. Pressione `Ctrl + Shift + X` para capturar, arraste para selecionar a região e solte o botão do mouse;
 5. O texto reconhecido aparece na janela principal — use **Copiar texto**, **Copiar imagem** ou **Salvar imagem** (as capturas anteriores ficam no histórico da janela);
 6. Para sair, use **Sair** no menu da bandeja (fechar a janela apenas a esconde).
 
-SHA-256 do pacote `CapParse-v0.1.0-beta.4-win-x64.zip`: `727028263df57648c246362d7a55ecdb9426843e2640cb99c18a1db7f2d771d1`
+SHA-256 do pacote `CapParse-v0.1.0-beta.5-win-x64.zip` (104.778.470 bytes): `0d6a4e86a6a4f4193a26a61ae88a87ed340aa7e99baa7cd31f85fac5f900e7dc`
+
+Para iniciar com o Windows, ligue a opção na primeira execução, em **Configurações** ou no menu da bandeja (veja [Iniciar com o Windows](#iniciar-com-o-windows)). Ao atualizar de uma beta anterior, feche a versão anterior (**Sair** na bandeja) antes de abrir a nova; as configurações existentes são mantidas.
+
+Versões anteriores continuam disponíveis na [página de releases](https://github.com/Sweetcheat/CapParse/releases); por exemplo, o pacote `CapParse-v0.1.0-beta.4-win-x64.zip` da [`v0.1.0-beta.4`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.4) tem SHA-256 `727028263df57648c246362d7a55ecdb9426843e2640cb99c18a1db7f2d771d1`.
 
 A pasta `models/` ao lado do executável contém os modelos de OCR (pasta `v6` + o classificador de orientação `v5`) — **não a remova**; sem ela o reconhecimento não funciona.
 
@@ -186,7 +188,7 @@ MIT — veja [LICENSE](LICENSE).
 
 ### What is CapParse
 
-> **Being prepared — `v0.1.0-beta.5`:** **start with Windows** (always minimized to the tray), an **Abrir CapParse** (open) item in the tray, a shortcut hint that matches the mode in force, a first run that really applies the chosen mode, and protections when the settings are saved. These features are not in any published package yet; the items marked "(from `v0.1.0-beta.5`)" below depend on that version.
+> **Current state:** the project is under active development. The published package is the **beta (pre-release)** [`v0.1.0-beta.5`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5) — **start with Windows** (always minimized to the tray), an **Abrir CapParse** (open) item in the tray, a shortcut hint that matches the mode in force, a first run that really applies the chosen mode, and protections when the settings are saved. The items marked "(from `v0.1.0-beta.5`)" below do not exist in earlier packages; [`v0.1.0-beta.4`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.4) introduced the **Direct Mode**, the app's own confirmation **toast** and the **tray tooltip** with the last result — see the [known limitations](#known-limitations), [Start with Windows](#start-with-windows) and [Direct Mode](#direct-mode).
 
 CapParse is a local-first Windows desktop utility built around **Capture → Understand → Act**:
 
@@ -232,16 +234,20 @@ CapParse is a local-first Windows desktop utility built around **Capture → Und
 
 > Compatibility was verified on the development machine. The beta is being distributed precisely to validate other computers — if something does not work on yours, that is a **bug to report**, not necessarily an incompatibility.
 
-### Running beta 4
+### Running beta 5
 
-1. Download the `.zip` from the [`v0.1.0-beta.4` release](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.4) ([direct ZIP link](https://github.com/Sweetcheat/CapParse/releases/download/v0.1.0-beta.4/CapParse-v0.1.0-beta.4-win-x64.zip)) and extract it to a folder (e.g. `CapParse`);
+1. Download the `.zip` from the [`v0.1.0-beta.5` release](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5) (pre-release; [direct ZIP link](https://github.com/Sweetcheat/CapParse/releases/download/v0.1.0-beta.5/CapParse-v0.1.0-beta.5-win-x64.zip)) and extract it to a folder (e.g. `CapParse`);
 2. If Windows warns you (SmartScreen), click **More info** → **Run anyway** — the package is not digitally signed;
 3. Run `CapParse.exe`;
 4. The app lives in the system tray. Press `Ctrl + Shift + X` to capture, drag to select the region and release the mouse button;
 5. The recognized text appears in the main window — use **Copiar texto** (copy text), **Copiar imagem** (copy image) or **Salvar imagem** (save image); previous captures are kept in the window's history;
 6. To quit, use **Sair** (Exit) in the tray menu (closing the window only hides it).
 
-SHA-256 of the `CapParse-v0.1.0-beta.4-win-x64.zip` package: `727028263df57648c246362d7a55ecdb9426843e2640cb99c18a1db7f2d771d1`
+SHA-256 of the `CapParse-v0.1.0-beta.5-win-x64.zip` package (104,778,470 bytes): `0d6a4e86a6a4f4193a26a61ae88a87ed340aa7e99baa7cd31f85fac5f900e7dc`
+
+To start with Windows, turn the option on in the first run, in **Configurações** (Settings) or in the tray menu (see [Start with Windows](#start-with-windows)). When upgrading from an earlier beta, quit the previous version (**Sair** in the tray) before opening the new one; existing settings are kept.
+
+Earlier versions remain available on the [releases page](https://github.com/Sweetcheat/CapParse/releases); for example, the `CapParse-v0.1.0-beta.4-win-x64.zip` package of [`v0.1.0-beta.4`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.4) has SHA-256 `727028263df57648c246362d7a55ecdb9426843e2640cb99c18a1db7f2d771d1`.
 
 The `models/` folder next to the executable contains the OCR models (the `v6` folder plus the `v5` orientation classifier) — **do not delete it**; without it, recognition will not work.
 
