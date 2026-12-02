@@ -12,6 +12,8 @@
 Utilitário desktop para Windows, **local-first**: capture uma região da tela e transforme o conteúdo visual em texto utilizável. O OCR roda 100% localmente, sem conta e sem nuvem.
 
 > **Estado atual:** o projeto está em desenvolvimento ativo. O pacote publicado é o **beta** [`v0.1.0-beta.4`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.4) — **Modo Direto** (atalhos por ação e escolha do modo na primeira execução), **confirmação visual própria** (toast) do resultado das capturas, **tooltip do ícone da bandeja** com o último resultado e correção da demora/falha na cópia de texto para a área de transferência. Os pacotes anteriores (`v0.1.0-beta.1` a `v0.1.0-beta.3`) não incluem essas novidades — veja as [limitações conhecidas](#limitações-conhecidas) e [Modo Direto](#modo-direto).
+>
+> **Em preparação — `v0.1.0-beta.5`:** **iniciar com o Windows** (sempre minimizado na bandeja), item **Abrir CapParse** na bandeja, dica de atalhos coerente com o modo em vigor, primeira execução que aplica de fato o modo escolhido e proteções na gravação das configurações. Essas funções ainda não estão em nenhum pacote publicado; os itens marcados "(a partir da `v0.1.0-beta.5`)" abaixo dependem dessa versão.
 
 [Português](#português) | [English](#english)
 
@@ -42,10 +44,13 @@ O CapParse segue o conceito **Capture → Understand → Act**:
 - Histórico da sessão em memória (resultados de capturas anteriores, na janela principal);
 - Temas claro e escuro (segue a preferência do Windows ou a escolha em Configurações), aplicados a todas as janelas;
 - Tela de configurações (pela **engrenagem na janela principal** ou pelo **menu da bandeja** — a mesma janela, uma instância por vez): alterar o atalho de captura, com persistência entre reinícios;
-- Ícone na bandeja do sistema: **Capturar**, **Configurações**, **Sair**; duplo clique restaura a janela principal; o tooltip do ícone mostra o último resultado confirmado (ou um lembrete para configurar os atalhos quando o Modo Direto está ativo sem atalhos);
+- Configurações gravadas com proteção (a partir da `v0.1.0-beta.5`): um arquivo que não pôde ser lido ou compreendido nunca é sobrescrito sem aviso; antes de substituir valores não reconhecidos é criada uma cópia de segurança ao lado do arquivo; alterações feitas por outra instância ou por um editor são detectadas antes de salvar;
+- Ícone na bandeja do sistema: **Abrir CapParse**, **Capturar**, **Iniciar com o Windows**, **Configurações**, **Sair** (**Abrir CapParse** e **Iniciar com o Windows** a partir da `v0.1.0-beta.5`); duplo clique restaura a janela principal; o tooltip do ícone mostra o último resultado confirmado (ou um lembrete para configurar os atalhos quando o Modo Direto está ativo sem atalhos);
 - Atalho global configurável (`Ctrl + Shift + X` por padrão); se o atalho salvo já estiver em uso por outro aplicativo, o CapParse ativa o padrão e avisa;
+- Dica de atalhos na janela principal sempre coerente com o modo em vigor: o atalho registrado no Modo Tradicional, os atalhos de cada ação no Modo Direto (a partir da `v0.1.0-beta.5`);
 - **Modo Direto**: atalhos globais por ação — **copiar imagem**, **OCR + copiar texto** e **salvar imagem** — que executam a ação imediatamente após a seleção, sem janela de resultados;
-- Tela de primeira execução curta (exibida uma única vez), com a escolha do modo de uso (Tradicional, Direto ou adiar);
+- **Iniciar com o Windows** (a partir da `v0.1.0-beta.5`): opcional, desativado por padrão, disponível na primeira execução, em **Configurações** e no menu da bandeja; quando o Windows inicia o CapParse, ele fica apenas na bandeja, sem abrir janelas;
+- Tela de primeira execução curta (exibida uma única vez), com a escolha do modo de uso (Tradicional, Direto ou adiar); a partir da `v0.1.0-beta.5`, a escolha do Modo Tradicional desativa um Modo Direto que já estivesse ativo, e a tela inclui a opção **Iniciar com o Windows**;
 - Confirmação visual própria do aplicativo (toast no canto inferior direito, sem roubar o foco) do resultado das capturas e ações, nos dois modos; o tooltip do ícone da bandeja guarda o último resultado;
 - Indicador de processamento e diálogo de erro de captura com "tentar novamente";
 - Instância única: um segundo lançamento não abre outra instância;
@@ -92,6 +97,18 @@ Ativação: na tela de primeira execução (escolha **Modo Direto**) ou pelo tog
 
 No Modo Direto o atalho de captura tradicional fica inativo (a combinação é preservada e volta a valer ao retornar ao Modo Tradicional). O resultado de cada ação aparece em um toast próprio do aplicativo no canto inferior direito, sem roubar o foco do aplicativo em uso; o tooltip da bandeja mantém o último resultado.
 
+### Iniciar com o Windows
+
+A partir da `v0.1.0-beta.5`, o CapParse pode iniciar automaticamente quando você entra no Windows. A opção é desativada por padrão e pode ser ligada ou desligada:
+
+- na tela de primeira execução (opção **Iniciar com o Windows**);
+- em **Configurações** (painel **Iniciar com o Windows**, aplicado ao **Salvar**);
+- no menu do ícone da bandeja (item **Iniciar com o Windows**, aplicado na hora; a marca de seleção mostra o estado real).
+
+Quando o Windows inicia o CapParse, ele fica **apenas na bandeja**: nenhuma janela é aberta, nem mesmo minimizada na barra de tarefas. Para abrir a janela principal, use **Abrir CapParse** no menu da bandeja ou o duplo clique no ícone. Os atalhos funcionam normalmente.
+
+A inicialização usa a lista por usuário do Windows (não exige administrador) e aponta para o `CapParse.exe` da pasta em que ele está. Se você mover a pasta, abra o CapParse uma vez pelo novo local para atualizar a entrada. Para desativar, desligue a opção no próprio CapParse (Configurações ou bandeja): assim a preferência e o Windows ficam coerentes. Se a alteração no Windows falhar, o CapParse informa e mantém o estado anterior.
+
 ### Compilando a partir do código-fonte
 
 Requer o [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (ou mais novo) no Windows:
@@ -136,6 +153,10 @@ O script executa restore, build, testes (incluindo os smoke tests de OCR com o m
 ### Limitações conhecidas
 
 - Windows x64 apenas (o pacote beta não inclui outras plataformas);
+- Os pacotes até a `v0.1.0-beta.4` não incluem as funções da `v0.1.0-beta.5` (iniciar com o Windows, **Abrir CapParse** na bandeja, dica de atalhos por modo, primeira execução corrigida, proteções das configurações);
+- Se a inicialização do CapParse for desativada pelas ferramentas do Windows (Gerenciador de Tarefas ou Configurações → Aplicativos → Inicialização), o CapParse não percebe essa desativação e continua mostrando a opção como ligada; gerencie a opção pelo próprio CapParse;
+- Abrir o CapParse manualmente enquanto ele já está em execução (por exemplo, iniciado pelo Windows) mostra o aviso de instância já aberta em vez de trazer a janela: use **Abrir CapParse** na bandeja;
+- Versões anteriores à `v0.1.0-beta.5` não conhecem a preferência de iniciar com o Windows: se uma delas salvar as configurações, a preferência é descartada, e na próxima abertura da versão nova a inicialização com o Windows é desligada;
 - Os pacotes `v0.1.0-beta.1` a `v0.1.0-beta.3` não incluem as funções da `v0.1.0-beta.4` (Modo Direto, confirmação própria em toast, tooltip da bandeja com o último resultado, canal de texto Win32) — elas estão na `v0.1.0-beta.4`;
 - O histórico de resultados existe apenas em memória (é perdido ao sair do aplicativo) e mantém somente o texto reconhecido, não a imagem (melhoria no backlog);
 - Os pacotes `v0.1.0-beta.1` e `v0.1.0-beta.2` não incluem as funções adicionadas depois (temas, engrenagem de Configurações na janela principal, reconstrução de espaços no OCR) — elas estão na `v0.1.0-beta.3`;
@@ -165,6 +186,8 @@ MIT — veja [LICENSE](LICENSE).
 
 ### What is CapParse
 
+> **Being prepared — `v0.1.0-beta.5`:** **start with Windows** (always minimized to the tray), an **Abrir CapParse** (open) item in the tray, a shortcut hint that matches the mode in force, a first run that really applies the chosen mode, and protections when the settings are saved. These features are not in any published package yet; the items marked "(from `v0.1.0-beta.5`)" below depend on that version.
+
 CapParse is a local-first Windows desktop utility built around **Capture → Understand → Act**:
 
 1. **Capture** — press `Ctrl + Shift + X` (or use the tray menu) and drag to select a screen region. The desktop is "frozen" at the moment of capture, with multi-monitor support and per-monitor DPI.
@@ -185,10 +208,13 @@ CapParse is a local-first Windows desktop utility built around **Capture → Und
 - In-memory session history (previous capture results, shown in the main window);
 - Light and dark themes (follows your Windows preference or your choice in Settings), applied to all windows;
 - A settings screen (from the **gear button on the main window** or from the **tray menu** — the same window, one instance at a time): change the capture hotkey, persisted across restarts;
-- System tray icon: **Capturar**, **Configurações**, **Sair** (menu labels are in Portuguese); double-click restores the main window; the icon's tooltip shows the last confirmed result (or a reminder to configure shortcuts while the Direct Mode is on with none set);
+- Protected settings writes (from `v0.1.0-beta.5`): a file that could not be read or understood is never overwritten without notice; a backup is created next to the file before values that were not recognized are replaced; changes made by another instance or an editor are detected before saving;
+- System tray icon: **Abrir CapParse** (open), **Capturar** (capture), **Iniciar com o Windows** (start with Windows), **Configurações** (settings), **Sair** (exit) — menu labels are in Portuguese; **Abrir CapParse** and **Iniciar com o Windows** from `v0.1.0-beta.5`; double-click restores the main window; the icon's tooltip shows the last confirmed result (or a reminder to configure shortcuts while the Direct Mode is on with none set);
 - Configurable global hotkey (`Ctrl + Shift + X` by default); when the saved shortcut is already in use by another app, CapParse activates the default and tells you;
+- The main window's shortcut hint always matches the mode in force: the registered hotkey in the Traditional Mode, each action's shortcut in the Direct Mode (from `v0.1.0-beta.5`);
 - **Direct Mode**: per-action global shortcuts — **copy image**, **OCR + copy text** and **save image** — that run the action right after the selection, with no results window;
-- A short first-run presentation (shown once), with the choice of how the app is used (Traditional, Direct, or defer);
+- **Start with Windows** (from `v0.1.0-beta.5`): optional and off by default, available on the first-run presentation, in **Configurações** (Settings) and in the tray menu; when Windows starts CapParse, it stays in the tray only, without opening any window;
+- A short first-run presentation (shown once), with the choice of how the app is used (Traditional, Direct, or defer); from `v0.1.0-beta.5`, choosing the Traditional Mode turns off a Direct Mode that was already on, and the presentation includes the **Iniciar com o Windows** option;
 - The app's own transient confirmation (a toast in the bottom-right corner, never stealing focus) for capture and action results, in both modes; the tray icon's tooltip keeps the last result;
 - A processing indicator and a capture-error dialog with a retry action;
 - Single instance: launching a second copy does not start another instance;
@@ -235,6 +261,18 @@ Activation: on the first-run presentation (choose **Modo Direto**) or through th
 
 In the Direct Mode the traditional capture hotkey is inactive (its combination is preserved and comes back when you return to the Traditional Mode). Each action's result appears in the application's own toast in the bottom-right corner, without stealing focus from the app you are using; the tray tooltip keeps the last result.
 
+### Start with Windows
+
+From `v0.1.0-beta.5`, CapParse can start automatically when you sign in to Windows. The option is off by default and can be turned on or off:
+
+- on the first-run presentation (the **Iniciar com o Windows** option);
+- in **Configurações** (Settings), the **Iniciar com o Windows** pane, applied on **Salvar** (Save);
+- in the tray icon's menu (the **Iniciar com o Windows** item, applied at once; the check mark shows the real state).
+
+When Windows starts CapParse, it stays **in the tray only**: no window is opened, not even minimized on the taskbar. To open the main window, use **Abrir CapParse** in the tray menu or double-click the icon. Shortcuts work as usual.
+
+Startup uses the Windows per-user startup list (no administrator rights needed) and points at the `CapParse.exe` in the folder it is in. If you move the folder, open CapParse once from the new location to update the entry. To turn it off, switch the option off in CapParse itself (Settings or tray), so the preference and Windows stay consistent. If the change in Windows fails, CapParse tells you and keeps the previous state.
+
 ### Building from source
 
 Requires the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) (or newer) on Windows:
@@ -279,6 +317,10 @@ The script performs restore, build, tests (including the OCR smoke tests with th
 ### Known limitations
 
 - Windows x64 only (the beta package does not include other platforms);
+- Packages up to `v0.1.0-beta.4` do not include the `v0.1.0-beta.5` features (start with Windows, **Abrir CapParse** in the tray, the per-mode shortcut hint, the first-run fix, the settings protections);
+- If CapParse's startup is disabled through Windows tools (Task Manager or Settings → Apps → Startup), CapParse does not notice and keeps showing the option as on; manage the option in CapParse itself;
+- Opening CapParse manually while it is already running (for example, started by Windows) shows the "already running" notice instead of bringing up the window: use **Abrir CapParse** in the tray;
+- Versions before `v0.1.0-beta.5` do not know the start-with-Windows preference: if one of them saves the settings, the preference is dropped, and the next time the new version opens, starting with Windows is turned off;
 - The `v0.1.0-beta.1` through `v0.1.0-beta.3` packages do not include the `v0.1.0-beta.4` features (Direct Mode, the own confirmation toast, the tray tooltip with the last result, the Win32 text channel) — they are in `v0.1.0-beta.4`;
 - The results history is in-memory only (lost when the app exits) and keeps only the recognized text, not the image (a backlog improvement);
 - The `v0.1.0-beta.1` and `v0.1.0-beta.2` packages do not include the features added later (themes, the settings gear button on the main window, OCR space reconstruction) — they are in `v0.1.0-beta.3`;

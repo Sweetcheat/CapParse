@@ -1231,7 +1231,7 @@ Esta seção é o ponto de entrada de uma nova sessão. Reescrita na consolidaç
 
 ## 50.2 Estado do repositório (atualizado na preparação da beta.4 — §78)
 
-> **Estado vigente (2026-12-02):** esta subseção é histórica até a beta.4. Desde então, `origin/main` = `7e456b4` (R3) sobre `54e49e1` (R2), ambos publicados; a beta.4 foi publicada (tag `v0.1.0-beta.4` → `9c3ec63`, `a859dee` marca a publicação). R2, R3 e as Missões 08 e 09 ainda não estão em nenhum pacote. Ver §79 e §80.
+> **Estado vigente (2026-12-02):** esta subseção é histórica até a beta.4. Desde então, a beta.4 foi publicada (tag `v0.1.0-beta.4` → `9c3ec63`, `a859dee` marca a publicação) e foram publicados em `origin/main`: R2 (`54e49e1`), R3 (`7e456b4`) e as Missões 08 e 09 (código em `cd0831d`, documentação em `7a78b36`). Esse conjunto está sendo preparado como **`v0.1.0-beta.5`** (`<Version>` já em `0.1.0-beta.5` no commit de preparação); ainda não está em nenhum pacote, e o pacote, a tag e a release dependem de autorização. Ver §79–§81.
 
 - Branch: `main`; HEAD local = `origin/main` = `df87fdf` (docs: update README and development documentation) — os três commits das Etapas 1/2 (`07fa7ea`, `632c671`, `df87fdf`) foram **publicados** em `origin/main` (push de 2026-10-28).
 - Working tree: **limpo ao iniciar a sessão da beta.4**; a sessão atual (preparação da v0.1.0-beta.4, §78) altera apenas `src/CapParse/CapParse.csproj` (bump de versão), `README.md` e `docs/development.md` — commitado no commit de preparação da beta.4 (mensagem `chore: prepare beta.4 release`), sem push.
@@ -3080,7 +3080,7 @@ Commit `feat: protect settings persistence and shortcut recording` — inclui ta
 
 ---
 
-# 80. Missão 08 — ciclo de vida do startup, atalhos exibidos e primeira execução (código e testes no commit local `cd0831d`, junto com a Missão 09; validação manual: os cinco cenários passaram)
+# 80. Missão 08 — ciclo de vida do startup, atalhos exibidos e primeira execução (publicada em `origin/main`: código em `cd0831d`, junto com a Missão 09; documentação em `7a78b36`; validação manual: os cinco cenários passaram)
 
 Base: `7e456b4` = `origin/main`, working tree só com `CLAUDE.md` e `.claude/` não rastreados. Trata os débitos T1–T3 de §79.3.
 
@@ -3154,7 +3154,7 @@ Executável validado: cópia isolada em `%TEMP%\CapParse-M08-Validation\app\CapP
 
 ---
 
-# 81. Missão 09 — iniciar com o Windows (código e testes no commit local `cd0831d`, junto com a Missão 08; validado no Debug isolado e no Registro real)
+# 81. Missão 09 — iniciar com o Windows (publicada em `origin/main`: código em `cd0831d`, junto com a Missão 08; documentação em `7a78b36`; validada no Debug isolado e no Registro real)
 
 As Missões 08 e 09 foram commitadas juntas: vários arquivos têm trechos das duas, e um commit intermediário só com a Missão 08 nunca teria sido compilado nem testado.
 
