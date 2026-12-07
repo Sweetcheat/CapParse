@@ -1,3 +1,5 @@
+using CapParse.OCR;
+
 namespace CapParse.UI;
 
 /// <summary>
@@ -76,6 +78,12 @@ public static class CaptureConfirmationPolicy
     public const string CaptureFailureMessage = "Falha na captura";
 
     /// <summary>
+    /// The message shown when the recognition of a traditional capture
+    /// failed (the capture itself succeeded: the image is still there).
+    /// </summary>
+    public const string RecognitionFailureMessage = "Falha no reconhecimento do texto";
+
+    /// <summary>
     /// The confirmation of a finished traditional capture: the crop
     /// exists means the capture succeeded and the result window owns the
     /// image from that moment; no crop (cancelled or empty selection)
@@ -94,4 +102,21 @@ public static class CaptureConfirmationPolicy
     /// </summary>
     public static CaptureConfirmation ForFailedCapture()
         => new(CaptureConfirmationKind.Failure, CaptureFailureMessage);
+
+    /// <summary>
+    /// The confirmation that follows a traditional recognition: a failure
+    /// of this run replaces the "Captura pronta" toast with a failure, so
+    /// the last word on screen (and in the tray tooltip) is never a success
+    /// over a recognition that failed. A completed run needs nothing — the
+    /// main window shows its text or "no text" — and a superseded or
+    /// cancelled run must stay silent.
+    /// </summary>
+    public static CaptureConfirmation? ForTraditionalRecognition(OcrRunOutcome outcome)
+    {
+        ArgumentNullException.ThrowIfNull(outcome);
+
+        return outcome.Failed
+            ? new CaptureConfirmation(CaptureConfirmationKind.Failure, RecognitionFailureMessage)
+            : null;
+    }
 }

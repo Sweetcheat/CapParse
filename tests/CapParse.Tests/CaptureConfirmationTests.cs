@@ -1,3 +1,4 @@
+using CapParse.OCR;
 using CapParse.UI;
 
 namespace CapParse.Tests;
@@ -45,6 +46,49 @@ public class CaptureConfirmationTests
         Assert.Equal(CaptureConfirmationKind.Failure, confirmation.Kind);
         Assert.NotEqual(CaptureConfirmationKind.Success, confirmation.Kind);
         Assert.NotEmpty(confirmation.Message);
+    }
+
+    [Fact]
+    public void FailedTraditionalRecognition_IsAFailure_NeverASuccess()
+    {
+        // The recognition failed after a successful capture: the toast
+        // must replace "Captura pronta" with a failure.
+        var confirmation = CaptureConfirmationPolicy.ForTraditionalRecognition(
+            new OcrRunOutcome(null, Failed: true));
+
+        Assert.NotNull(confirmation);
+        Assert.Equal(CaptureConfirmationKind.Failure, confirmation!.Kind);
+        Assert.Equal(CaptureConfirmationPolicy.RecognitionFailureMessage, confirmation.Message);
+        Assert.NotEqual(CaptureConfirmationPolicy.TraditionalReadyMessage, confirmation.Message);
+    }
+
+    [Fact]
+    public void FailedTraditionalRecognition_IsNotDescribedAsACaptureFailure()
+    {
+        // The capture succeeded (the image is still there): an OCR failure
+        // keeps its own message, distinct from the capture failure.
+        var confirmation = CaptureConfirmationPolicy.ForTraditionalRecognition(
+            new OcrRunOutcome(null, Failed: true));
+
+        Assert.NotEqual(CaptureConfirmationPolicy.CaptureFailureMessage, confirmation!.Message);
+    }
+
+    [Fact]
+    public void CompletedTraditionalRecognition_ConfirmsNothingMore()
+    {
+        // Text or no text, the main window shows the outcome: no second
+        // toast over the "Captura pronta" one.
+        var withText = new OcrRunOutcome(new OcrResult("texto", Array.Empty<OcrBlock>(), TimeSpan.Zero), Failed: false);
+        var withoutText = new OcrRunOutcome(new OcrResult(string.Empty, Array.Empty<OcrBlock>(), TimeSpan.Zero), Failed: false);
+
+        Assert.Null(CaptureConfirmationPolicy.ForTraditionalRecognition(withText));
+        Assert.Null(CaptureConfirmationPolicy.ForTraditionalRecognition(withoutText));
+    }
+
+    [Fact]
+    public void SupersededOrCancelledTraditionalRecognition_StaysSilent()
+    {
+        Assert.Null(CaptureConfirmationPolicy.ForTraditionalRecognition(new OcrRunOutcome(null, Failed: false)));
     }
 
     [Fact]

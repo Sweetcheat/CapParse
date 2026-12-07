@@ -649,14 +649,16 @@ public partial class App : Application
                 _lastCrop?.Dispose();
                 _lastCrop = crop;
 
-                if (crop is not null)
+                // The action this capture was started with rides in this
+                // closure — explicitly, so the capture can never execute
+                // the action of another trigger.
+                switch (CaptureCompletionPolicy.Decide(action, crop is not null))
                 {
-                    // The action this capture was started with rides in
-                    // this closure — explicitly, so the capture can never
-                    // execute the action of another trigger.
-                    if (action == DirectAction.None)
-                    {
-                        RecognizeCropAsync(crop);
+                    case CaptureCompletion.ShowTraditionalResult:
+                        // Starting the recognition moves the run state to
+                        // Processing synchronously, so the window presented
+                        // below already shows "Reconhecendo…".
+                        RecognizeCropAsync(crop!);
 
                         // The traditional flow confirms the capture itself
                         // (see CaptureConfirmationPolicy): the crop exists
@@ -665,23 +667,32 @@ public partial class App : Application
                         // the OCR, which is still running, and not a
                         // file, which this mode never writes.
                         ShowConfirmation(CaptureConfirmationPolicy.ForTraditionalCapture(true));
-                    }
-                    else
-                    {
+
+                        // The result lives in the main window: present it
+                        // even when the app sits hidden in the tray, so the
+                        // user never has to go looking for it. The overlays
+                        // are already closed and this process still owns
+                        // the foreground, so the activation is honored.
+                        RestoreMainWindow();
+                        break;
+
+                    case CaptureCompletion.RunDirectAction:
                         // The direct flow confirms through its own
                         // feedback (OnDirectFeedback), which reports only
-                        // what the action really produced.
-                        HandleDirectActionAsync(action, selection, crop);
-                    }
-                }
-                else
-                {
-                    // No crop (cancelled or empty selection): nothing was
-                    // produced, so nothing is confirmed — a cancelled
-                    // operation never shows a success message. The OCR
-                    // state is untouched, so publish it explicitly to let
-                    // the views drop the now-invalidated image.
-                    PublishOcrState();
+                        // what the action really produced; it never
+                        // presents the main window.
+                        HandleDirectActionAsync(action, selection, crop!);
+                        break;
+
+                    default:
+                        // No crop (cancelled or empty selection): nothing
+                        // was produced, so nothing is confirmed or shown —
+                        // a cancelled operation never shows a success
+                        // message. The OCR state is untouched, so publish
+                        // it explicitly to let the views drop the
+                        // now-invalidated image.
+                        PublishOcrState();
+                        break;
                 }
             });
 
@@ -744,8 +755,9 @@ public partial class App : Application
     ///
     /// Cancellation (a new capture superseded this one) is not an error and
     /// is reported silently. A real failure is shown in the window's state
-    /// and with the same user-friendly message the capture flow uses; the
-    /// captured text and image are never logged.
+    /// and as a failure toast — never a modal dialog, which stays reserved
+    /// for the capture itself failing; the captured text and image are
+    /// never logged.
     /// </summary>
     private async void RecognizeCropAsync(System.Drawing.Bitmap crop)
     {
@@ -760,14 +772,12 @@ public partial class App : Application
 
         var outcome = await RunRecognitionAsync(crop);
 
-        if (outcome.Failed && !IsShuttingDown)
-        {
-            MessageBox.Show(
-                "Não foi possível reconhecer o texto na região capturada.\n\nTente novamente.",
-                "CapParse",
-                MessageBoxButton.OK,
-                MessageBoxImage.Warning);
-        }
+        // A failed recognition is an ordinary outcome, not an interruption:
+        // the main window already shows the failure state (and keeps the
+        // image to copy or save), and the toast replaces "Captura pronta"
+        // with the failure, so no success is left standing. No modal
+        // dialog. ShowConfirmation drops it during shutdown.
+        ShowConfirmation(CaptureConfirmationPolicy.ForTraditionalRecognition(outcome));
     }
 
     /// <summary>
