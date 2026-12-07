@@ -63,13 +63,14 @@ public partial class SettingsWindow : Window
         Closed += (_, _) => SetRecording(false);
         InitializeComponent();
 
-        // The window sizes itself to its content (SizeToContent="Height"),
-        // which keeps every pane visible. The ScrollViewer caps that
-        // growth at the available desktop area: when the content is taller
-        // than the screen, the window stops growing and scrolls instead of
-        // extending past the work area (the first-run window's pattern).
-        ContentScroller.MaxHeight =
-            FirstRunWindow.ContentMaxHeight(SystemParameters.WorkArea.Height);
+        // The window sizes itself to its content (SizeToContent="Height")
+        // but never beyond the available desktop area: past that height
+        // only the sections scroll (the footer row is outside the
+        // ScrollViewer), so Salvar and Cancelar stay visible on any screen.
+        MaxHeight = SystemParameters.WorkArea.Height;
+
+        // The reset action names the combination it restores.
+        ResetButton.Content = $"Restaurar padrão ({HotkeySetting.Default.DisplayString})";
 
         _initializing = true;
         ShowState();
@@ -178,14 +179,20 @@ public partial class SettingsWindow : Window
         }
     }
 
-    private void DirectPolicySelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void DirectPolicyOption_Checked(object sender, RoutedEventArgs e)
     {
-        if (_initializing)
+        var policy = sender == PolicyAutomaticOption
+            ? ImageSavePolicy.Automatic
+            : ImageSavePolicy.Manual;
+
+        // ShowState checks the option of the pending policy itself: that
+        // echo is not a user change.
+        if (_initializing || Pending.DirectSavePolicy == policy)
         {
             return;
         }
 
-        Pending.DirectSavePolicy = (ImageSavePolicy)DirectPolicySelector.SelectedIndex;
+        Pending.DirectSavePolicy = policy;
 
         // The folder row is only relevant (and required) with the
         // automatic policy.
@@ -215,17 +222,16 @@ public partial class SettingsWindow : Window
     // Theme
     // --------------------------------------------------------------------
 
-    private void ThemeSelector_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    private void ThemeOption_Checked(object sender, RoutedEventArgs e)
     {
-        if (_initializing)
+        if (_initializing || sender is not FrameworkElement { Tag: string tag })
         {
             return;
         }
 
-        // The list items are in enum order (System, Light, Dark), so the
-        // selected index is the preference. The selection is pending: the
-        // theme is applied when the settings are saved.
-        Pending.ThemePreference = (ThemePreference)ThemeSelector.SelectedIndex;
+        // Each option's Tag is its ThemePreference value. The choice is
+        // pending: the theme is applied when the settings are saved.
+        Pending.ThemePreference = (ThemePreference)int.Parse(tag);
     }
 
     // --------------------------------------------------------------------
@@ -250,10 +256,40 @@ public partial class SettingsWindow : Window
         ShowNotice(result.Message);
     }
 
-    // Cancel — and closing the window with the X — discard the pending
-    // change: no setting is modified and no registration is touched.
+    // Cancel — like Esc and closing the window with the X — discards the
+    // pending change: no setting is modified and no registration is touched.
     private void CancelButton_Click(object sender, RoutedEventArgs e)
         => Close();
+
+    /// <summary>
+    /// Esc cancels the window, like "Cancelar". A key press that a control
+    /// already handled never gets here — the recording targets handle every
+    /// key in PreviewKeyDown, so the Esc that cancels a recording only ends
+    /// the recording — and no Esc closes the window while a recording is in
+    /// progress. Enter has no window-wide meaning on purpose: an Enter must
+    /// never save every pending change by accident.
+    /// </summary>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        if (!e.Handled && CancelWithEscape(e.Key))
+        {
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>Closes the window (a cancel) for an Esc outside a recording.</summary>
+    internal bool CancelWithEscape(Key key)
+    {
+        if (key != Key.Escape || _recording)
+        {
+            return false;
+        }
+
+        Close();
+        return true;
+    }
 
     // --------------------------------------------------------------------
     // State display and recording
@@ -278,6 +314,9 @@ public partial class SettingsWindow : Window
         // registered) and about the pending change itself.
         var pendingCapture = Pending.CaptureHotkey;
         CurrentHotkeyText.Text = pendingCapture.DisplayString;
+
+        // Nothing to restore while the pending hotkey is the default.
+        ResetButton.IsEnabled = !pendingCapture.Equals(HotkeySetting.Default);
 
         // The registration note comes from the application's shortcut
         // status, the source the main window and the tray also read: in
@@ -310,7 +349,10 @@ public partial class SettingsWindow : Window
             DirectModeToggle.IsChecked = Pending.DirectModeEnabled;
         }
 
-        DirectContent.IsEnabled = Pending.DirectModeEnabled;
+        // While the mode is off its shortcuts and save policy take no
+        // space: the section keeps only its header, the switch and the
+        // explanation of what the mode does.
+        DirectContent.Visibility = Pending.DirectModeEnabled ? Visibility.Visible : Visibility.Collapsed;
 
         // The dynamic state of the direct mode: what the pending
         // configuration contains and which registrations are live, so the
@@ -329,24 +371,19 @@ public partial class SettingsWindow : Window
         ShowSlot(HotkeySlots.DirectCopyText, DirectCopyTextText, DirectCopyTextClearButton, DirectCopyTextNote);
         ShowSlot(HotkeySlots.DirectSaveImage, DirectSaveImageText, DirectSaveImageClearButton, DirectSaveImageNote);
 
-        if (DirectPolicySelector.SelectedIndex != (int)Pending.DirectSavePolicy)
-        {
-            DirectPolicySelector.SelectedIndex = (int)Pending.DirectSavePolicy;
-        }
-
         // The folder row is shown (and required) only with the automatic
         // policy.
         var automatic = Pending.DirectSavePolicy == ImageSavePolicy.Automatic;
+        CheckOption(automatic ? PolicyAutomaticOption : PolicyManualOption);
         DirectFolderPanel.Visibility = automatic ? Visibility.Visible : Visibility.Collapsed;
-        if (DirectSaveFolderText.Text != Pending.DirectSaveFolder)
-        {
-            DirectSaveFolderText.Text = Pending.DirectSaveFolder;
-        }
+        ShowFolder(Pending.DirectSaveFolder);
 
-        if (ThemeSelector.SelectedIndex != (int)Pending.ThemePreference)
+        CheckOption(Pending.ThemePreference switch
         {
-            ThemeSelector.SelectedIndex = (int)Pending.ThemePreference;
-        }
+            ThemePreference.Light => ThemeLightOption,
+            ThemePreference.Dark => ThemeDarkOption,
+            _ => ThemeSystemOption
+        });
 
         ShowStartWithWindows(app, saved);
     }
@@ -421,13 +458,35 @@ public partial class SettingsWindow : Window
         if (DirectModeStatus.SlotWarningVisible(
             saved.DirectModeEnabled, saved.DirectSlot(slot), registered))
         {
-            note.Text = "Este atalho não pôde ser registrado; outro aplicativo pode estar usando essa combinação.";
+            note.Text = "Não foi possível ativar; outro aplicativo pode estar usando esta combinação.";
             note.Visibility = Visibility.Visible;
         }
         else
         {
             note.Visibility = Visibility.Collapsed;
         }
+    }
+
+    /// <summary>
+    /// Checks one option of a group (the group unchecks the others) only
+    /// when it is not checked yet, so the display never echoes a change.
+    /// </summary>
+    private static void CheckOption(System.Windows.Controls.RadioButton option)
+    {
+        if (option.IsChecked != true)
+        {
+            option.IsChecked = true;
+        }
+    }
+
+    /// <summary>The automatic save folder, or a muted placeholder when none was chosen.</summary>
+    private void ShowFolder(string folder)
+    {
+        var chosen = !string.IsNullOrWhiteSpace(folder);
+        DirectSaveFolderText.Text = chosen ? folder : "Nenhuma pasta escolhida";
+        DirectSaveFolderText.ToolTip = chosen ? folder : null;
+        DirectSaveFolderText.SetResourceReference(
+            TextBlock.ForegroundProperty, chosen ? "TextPrimaryBrush" : "TextMutedBrush");
     }
 
     /// <summary>The pending direct-slot configuration, as the status message consumes it.</summary>

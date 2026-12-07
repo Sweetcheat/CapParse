@@ -94,14 +94,14 @@ public static class DirectModeStatus
 
         if (missing.Count == HotkeySlots.Direct.Length)
         {
-            return "Nenhum atalho configurado ainda: escolha o atalho de pelo menos uma ação para usar o Modo Direto.";
+            return "Nenhum atalho definido ainda: escolha o atalho de pelo menos uma ação para usar o Modo Direto.";
         }
 
         if (missing.Count > 0)
         {
-            return "Ações sem atalho: "
+            return "Ainda sem atalho: "
                 + string.Join(", ", missing.Select(SlotName))
-                + ". Os demais atalhos funcionam normalmente.";
+                + ".";
         }
 
         var unregistered = HotkeySlots.Direct
@@ -110,11 +110,11 @@ public static class DirectModeStatus
 
         if (unregistered.Count == 0)
         {
-            return "Configuração completa: os três atalhos estão ativos.";
+            return "Os três atalhos estão ativos.";
         }
 
-        return "Todos os slots estão configurados, mas "
+        return "Não foi possível ativar agora: "
             + string.Join(", ", unregistered.Select(SlotName))
-            + " não pôde(m) ser registrado(s) agora; veja o aviso de cada slot.";
+            + ". Veja o aviso abaixo de cada atalho.";
     }
 }

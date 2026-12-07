@@ -9,7 +9,6 @@ using CapParse.Configuration;
 using CapParse.Platform;
 using CapParse.Themes;
 using Button = System.Windows.Controls.Button;
-using ListBox = System.Windows.Controls.ListBox;
 
 namespace CapParse.Tests;
 
@@ -350,7 +349,7 @@ public class SettingsWindowRecordingTests
     public void Saving_ADuplicate_IsRejectedInline_AndEveryPendingChangeStays()
         => WithWindow(f =>
         {
-            f.Find<ListBox>("ThemeSelector").SelectedIndex = (int)ThemePreference.Light;
+            f.Find<System.Windows.Controls.RadioButton>("ThemeLightOption").IsChecked = true;
             f.Change(HotkeySlots.DirectCopyText);
             f.Press(Key.D7);
 
@@ -360,7 +359,7 @@ public class SettingsWindowRecordingTests
             Assert.StartsWith("Dois atalhos usam a mesma combinação: Ctrl + Alt + 7.", f.Notice);
             Assert.Equal(Visibility.Visible, f.Find<TextBlock>("SettingsNoticeText").Visibility);
             Assert.Equal("Ctrl + Alt + 7", f.Find<TextBlock>("DirectCopyTextText").Text);
-            Assert.Equal((int)ThemePreference.Light, f.Find<ListBox>("ThemeSelector").SelectedIndex);
+            Assert.True(f.Find<System.Windows.Controls.RadioButton>("ThemeLightOption").IsChecked == true);
             Assert.Equal(ThemePreference.Dark, f.Session.Settings.ThemePreference);
             f.Directory.AssertUntouched(f.Original);
 
@@ -378,7 +377,7 @@ public class SettingsWindowRecordingTests
     public void Cancelling_AfterARejection_PersistsNothing()
         => WithWindow(f =>
         {
-            f.Find<ListBox>("ThemeSelector").SelectedIndex = (int)ThemePreference.Light;
+            f.Find<System.Windows.Controls.RadioButton>("ThemeLightOption").IsChecked = true;
             f.Change(HotkeySlots.DirectCopyText);
             f.Press(Key.D7);
             f.Click("SaveButton");

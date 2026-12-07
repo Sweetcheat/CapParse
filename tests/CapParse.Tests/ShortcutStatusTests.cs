@@ -233,11 +233,11 @@ public class ShortcutStatusTests
     [Theory]
     // committed direct, pending direct, active, expected start (null: no note)
     [InlineData(false, false, "saved", null)]
-    [InlineData(false, false, "default", "O atalho salvo")]
-    [InlineData(false, false, "none", "O atalho global não pôde ser registrado")]
-    [InlineData(false, true, "none", "No Modo Direto este atalho fica desativado")]
-    [InlineData(true, true, "none", "No Modo Direto este atalho fica desativado")]
-    [InlineData(true, false, "none", "Este atalho será registrado quando o Modo Tradicional for salvo.")]
+    [InlineData(false, false, "default", "Não foi possível ativar Ctrl")]
+    [InlineData(false, false, "none", "Não foi possível ativar o atalho")]
+    [InlineData(false, true, "none", "Desativado no Modo Direto")]
+    [InlineData(true, true, "none", "Desativado no Modo Direto")]
+    [InlineData(true, false, "none", "Volta a funcionar quando o Modo Tradicional for salvo.")]
     public void SettingsCaptureNote_ReportsAFailureOnlyWhenTheHotkeyShouldBeRegistered(
         bool committedDirect, bool pendingDirect, string active, string? start)
     {

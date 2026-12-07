@@ -23,7 +23,8 @@ public class SharedControlStylesTests
     private static readonly string[] SharedKeys =
     {
         "ButtonTemplate", "AccentButtonStyle", "ToggleButtonTemplate",
-        "ToggleSwitchStyle", "ListBoxItemTemplate", "PaneHeaderStyle"
+        "ToggleSwitchStyle", "ListBoxItemTemplate", "PaneHeaderStyle",
+        "SwitchTemplate", "SwitchStyle", "OptionRadioTemplate", "OptionRadioStyle"
     };
 
     // The implicit (TargetType-keyed) styles of the shared dictionary.

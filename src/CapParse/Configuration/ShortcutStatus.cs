@@ -106,24 +106,24 @@ public sealed class ShortcutStatus
     {
         if (pendingDirectMode)
         {
-            return "No Modo Direto este atalho fica desativado; a combinação salva é preservada.";
+            return "Desativado no Modo Direto; a combinação fica guardada.";
         }
 
         if (DirectModeEnabled)
         {
-            return "Este atalho será registrado quando o Modo Tradicional for salvo.";
+            return "Volta a funcionar quando o Modo Tradicional for salvo.";
         }
 
         if (ActiveCapture is null)
         {
-            return "O atalho global não pôde ser registrado. " +
-                   "A captura continua disponível pelo menu da bandeja.";
+            return "Não foi possível ativar o atalho; " +
+                   "a captura continua disponível pelo menu da bandeja.";
         }
 
         return ActiveCapture.Equals(SavedCapture)
             ? null
-            : $"O atalho salvo ({SavedCapture.DisplayString}) não pôde ser registrado; " +
-              $"o atalho ativo é {ActiveCapture.DisplayString}.";
+            : $"Não foi possível ativar {SavedCapture.DisplayString}; " +
+              $"o atalho em vigor é {ActiveCapture.DisplayString}.";
     }
 
     // In direct mode the tray's "Capturar" is disabled: only the registered

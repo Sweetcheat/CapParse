@@ -4,7 +4,6 @@ using System.Windows.Controls.Primitives;
 using CapParse.Configuration;
 using CapParse.Themes;
 using Button = System.Windows.Controls.Button;
-using ListBox = System.Windows.Controls.ListBox;
 
 namespace CapParse.Tests;
 
@@ -28,15 +27,15 @@ public class SettingsWindowSaveTests
             {
                 var closed = false;
                 window.Closed += (_, _) => closed = true;
-                var theme = (ListBox)window.FindName("ThemeSelector");
-                theme.SelectedIndex = (int)ThemePreference.Dark;
+                var theme = (System.Windows.Controls.RadioButton)window.FindName("ThemeDarkOption");
+                theme.IsChecked = true;
 
                 Save(window);
 
                 var applied = outcome == SettingsApplyOutcome.Applied;
                 Assert.Equal(applied, closed);
                 Assert.Equal(ThemePreference.Dark, edit.Pending.ThemePreference);
-                Assert.Equal((int)ThemePreference.Dark, theme.SelectedIndex);
+                Assert.True(theme.IsChecked == true);
                 Assert.Equal(applied ? string.Empty : "por este motivo", Notice(window).Text);
                 Assert.Equal(applied ? Visibility.Collapsed : Visibility.Visible, Notice(window).Visibility);
             });
@@ -55,14 +54,14 @@ public class SettingsWindowSaveTests
             {
                 var closed = false;
                 window.Closed += (_, _) => closed = true;
-                var theme = (ListBox)window.FindName("ThemeSelector");
-                theme.SelectedIndex = (int)ThemePreference.Dark;
+                var theme = (System.Windows.Controls.RadioButton)window.FindName("ThemeDarkOption");
+                theme.IsChecked = true;
                 directory.Write(SettingsTestDirectory.ValidJson);
 
                 Save(window);
 
                 Assert.False(closed);
-                Assert.Equal((int)ThemePreference.Dark, theme.SelectedIndex);
+                Assert.True(theme.IsChecked == true);
                 Assert.True(((ToggleButton)window.FindName("DirectModeToggle")).IsChecked == true);
                 Assert.Contains("recarregadas", Notice(window).Text);
 

@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Configurações"
-        Width="460"
+        Width="540"
         SizeToContent="Height"
         ResizeMode="NoResize"
         ShowInTaskbar="False"
@@ -11,7 +11,7 @@
 
     <!--
         Window-scoped styles: the shared control styles (buttons, the
-        toggle, the list item, the pane header) come from
+        switch, the option buttons, the pane header) come from
         Themes/Controls.xaml; only the styles that are this window's own
         stay here. Everything is built on the semantic theme tokens
         (DynamicResource), so every element re-skins when the theme
@@ -23,133 +23,146 @@
                 <ResourceDictionary Source="/CapParse;component/Themes/Controls.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
-            <!-- Slim, borderless list: items are the visual unit. Kept
-                 in this window (the item style is shared): these lists
-                 never scroll on their own — the window's ScrollViewer
-                 does — while the main window's history list scrolls. -->
-            <ControlTemplate x:Key="ListBoxTemplate" TargetType="ListBox">
-                <ScrollViewer x:Name="PART_ItemsHost"
-                              Focusable="False"
-                              Padding="4"
-                              Background="Transparent"
-                              HorizontalScrollBarVisibility="Disabled"
-                              VerticalScrollBarVisibility="Disabled">
-                    <ItemsPresenter />
-                </ScrollViewer>
-            </ControlTemplate>
-
-            <Style TargetType="ListBox">
-                <Setter Property="Background" Value="Transparent" />
-                <Setter Property="BorderThickness" Value="0" />
-                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-                <Setter Property="FontSize" Value="13" />
-                <Setter Property="Template" Value="{StaticResource ListBoxTemplate}" />
-            </Style>
-
-            <!-- The folder display of the automatic save policy. -->
-            <Style x:Key="FolderTextBoxStyle" TargetType="TextBox">
-                <Setter Property="Background" Value="{DynamicResource SurfaceSecondaryBrush}" />
-                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <!-- Card: the surface every section sits on. -->
+            <Style x:Key="CardStyle" TargetType="Border">
+                <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
                 <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
                 <Setter Property="BorderThickness" Value="1" />
-                <Setter Property="Padding" Value="8,5" />
+                <Setter Property="CornerRadius" Value="8" />
+                <Setter Property="Padding" Value="16,14" />
+                <Setter Property="Margin" Value="0,10,0,0" />
+            </Style>
+
+            <!-- A section's explanation, right under its header. -->
+            <Style x:Key="DescriptionStyle" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="13" />
-                <Setter Property="IsReadOnly" Value="True" />
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Margin" Value="0,4,0,0" />
+            </Style>
+
+            <!-- A dynamic note (pending change, registration state). -->
+            <Style x:Key="NoteStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="12" />
+                <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                <Setter Property="TextWrapping" Value="Wrap" />
+                <Setter Property="Visibility" Value="Collapsed" />
+            </Style>
+
+            <!-- A label inside a section (one level below the pane header). -->
+            <Style x:Key="SubHeaderStyle" TargetType="TextBlock">
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="FontWeight" Value="SemiBold" />
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+            </Style>
+
+            <!-- The compact secondary button of the section rows. -->
+            <Style x:Key="SmallButtonStyle" TargetType="Button"
+                   BasedOn="{StaticResource {x:Type Button}}">
+                <Setter Property="MinWidth" Value="0" />
+                <Setter Property="Padding" Value="10,4" />
+                <Setter Property="FontSize" Value="12" />
+            </Style>
+
+            <!-- The dashed target that receives a new key combination. -->
+            <Style x:Key="RecordingOutlineStyle" TargetType="Rectangle">
+                <Setter Property="Stroke" Value="{DynamicResource BorderStrongBrush}" />
+                <Setter Property="StrokeThickness" Value="1" />
+                <Setter Property="StrokeDashArray" Value="4 3" />
+                <Setter Property="IsHitTestVisible" Value="False" />
             </Style>
         </ResourceDictionary>
     </Window.Resources>
 
     <!--
-        The content is sized to fit (SizeToContent="Height" on the window),
-        so no pane is ever clipped, no matter how the notes wrap. The
-        ScrollViewer is a protection for the extreme case in which the
-        content is taller than the available desktop area (large fonts on
-        a low screen): its MaxHeight is set from the work area in code,
-        and the window then keeps a scrollbar instead of growing beyond
-        the screen — the same pattern the first-run window uses.
+        Two rows: the sections scroll, the footer does not. The window
+        sizes itself to its content (SizeToContent="Height") and its
+        MaxHeight is the work area (set in code), so on a low screen the
+        window stops growing and only the sections scroll — Salvar and
+        Cancelar are always visible.
     -->
-    <ScrollViewer x:Name="ContentScroller"
-                  VerticalScrollBarVisibility="Auto"
-                  HorizontalScrollBarVisibility="Disabled">
-        <Grid Margin="20">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0"
-                       Text="Configurações"
-                       FontSize="20"
-                       FontWeight="SemiBold"
-                       Foreground="{DynamicResource TextPrimaryBrush}"
-                       HorizontalAlignment="Left" />
+        <ScrollViewer x:Name="ContentScroller"
+                      Grid.Row="0"
+                      Focusable="False"
+                      VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="20,18,20,14">
 
-            <StackPanel Grid.Row="1" Margin="0,12,0,0">
+                <TextBlock Text="Configurações"
+                           FontSize="20"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           HorizontalAlignment="Left" />
 
                 <!-- Capture hotkey: the combination that will be active
-                     once the settings are saved (or the one that is active
-                     right now, with a note, when the saved one could not
-                     be registered). Everything is a pending change until
-                     the user saves. -->
-                <Border Background="{DynamicResource SurfaceBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8">
-                    <Grid Margin="16">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
+                     once the settings are saved (or the one that is
+                     active right now, with a note, when the saved one
+                     could not be registered). The actions sit on the
+                     header row; the value, or the recording target, below
+                     it. Everything is a pending change until the user
+                     saves. -->
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <Grid>
+                            <TextBlock Text="Atalho de captura"
+                                       Style="{StaticResource PaneHeaderStyle}"
+                                       VerticalAlignment="Center" />
+                            <StackPanel Orientation="Horizontal"
+                                        HorizontalAlignment="Right">
+                                <Button x:Name="ChangeButton"
+                                        Style="{StaticResource SmallButtonStyle}"
+                                        Content="Alterar"
+                                        AutomationProperties.Name="Alterar o atalho de captura"
+                                        Click="ChangeButton_Click" />
+                                <!-- The content names the default it
+                                     restores (set in code). -->
+                                <Button x:Name="ResetButton"
+                                        Style="{StaticResource SmallButtonStyle}"
+                                        Margin="6,0,0,0"
+                                        Click="ResetButton_Click" />
+                            </StackPanel>
+                        </Grid>
 
-                        <TextBlock Grid.Row="0"
-                                   Text="Atalho de captura"
-                                   Style="{StaticResource PaneHeaderStyle}" />
+                        <Grid Margin="0,10,0,0">
+                            <!-- State: current. The pending hotkey (the
+                                 saved one when nothing was changed) and
+                                 its notes. -->
+                            <StackPanel x:Name="CurrentPanel">
+                                <Border Background="{DynamicResource SurfaceSecondaryBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="8"
+                                        Padding="12,6"
+                                        HorizontalAlignment="Left">
+                                    <TextBlock x:Name="CurrentHotkeyText"
+                                               FontSize="16"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                </Border>
+                                <TextBlock x:Name="CurrentNote"
+                                           Style="{StaticResource NoteStyle}"
+                                           Margin="0,6,0,0" />
+                            </StackPanel>
 
-                        <Grid Grid.Row="1" Margin="0,12,0,0">
-                            <!-- State: current. Shows the pending hotkey
-                                 (the saved one when nothing was changed)
-                                 and the actions to change or reset it. -->
-                            <Grid x:Name="CurrentPanel">
-                                <StackPanel>
-                                    <Border Background="{DynamicResource SurfaceSecondaryBrush}"
-                                            BorderBrush="{DynamicResource BorderBrush}"
-                                            BorderThickness="1"
-                                            CornerRadius="8"
-                                            Padding="12,8"
-                                            HorizontalAlignment="Left">
-                                        <TextBlock x:Name="CurrentHotkeyText"
-                                                   FontSize="16"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    </Border>
-                                    <TextBlock x:Name="CurrentNote"
-                                               Margin="0,8,0,0"
-                                               Foreground="{DynamicResource TextMutedBrush}"
-                                               TextWrapping="Wrap"
-                                               Visibility="Collapsed" />
-                                </StackPanel>
-                            </Grid>
-
-                            <!-- State: recording. The dashed border is a
-                                 focusable target that captures the key
-                                 combination the user presses. -->
+                            <!-- State: recording. The focusable Grid
+                                 receives the keyboard focus and, through
+                                 PreviewKeyDown, captures the keys; the
+                                 dashed outline is decorative. -->
                             <Grid x:Name="RecordingPanel" Visibility="Collapsed">
-                                <!-- The dashed outline is decorative; the
-                                     focusable Grid receives the keyboard
-                                     focus and, through the PreviewKeyDown
-                                     handler, captures the keys. -->
                                 <Grid x:Name="KeyCaptureTarget"
                                       Focusable="True"
                                       Background="Transparent"
+                                      AutomationProperties.Name="Novo atalho de captura"
                                       GotKeyboardFocus="RecordingTarget_GotKeyboardFocus"
                                       LostKeyboardFocus="RecordingTarget_LostKeyboardFocus"
                                       PreviewKeyDown="RecordingTarget_PreviewKeyDown">
-                                    <Rectangle Stroke="{DynamicResource BorderStrongBrush}"
-                                               StrokeThickness="1"
-                                               StrokeDashArray="4 3"
-                                               IsHitTestVisible="False" />
+                                    <Rectangle Style="{StaticResource RecordingOutlineStyle}" />
                                     <StackPanel Margin="12,8">
                                         <TextBlock Text="Pressione a combinação de teclas do novo atalho de captura."
                                                    FontSize="14"
@@ -167,90 +180,60 @@
                                 </Grid>
                             </Grid>
                         </Grid>
-
-                        <StackPanel Grid.Row="2" Margin="0,12,0,0"
-                                    Orientation="Horizontal"
-                                    HorizontalAlignment="Left">
-                            <Button x:Name="ChangeButton"
-                                    Content="Alterar atalho"
-                                    MinWidth="120"
-                                    Click="ChangeButton_Click" />
-                            <Button x:Name="ResetButton"
-                                    Content="Restaurar padrão"
-                                    MinWidth="130"
-                                    Margin="8,0,0,0"
-                                    Click="ResetButton_Click" />
-                        </StackPanel>
-                    </Grid>
+                    </StackPanel>
                 </Border>
 
                 <!-- Direct mode: the actions that run right after a
                      selection, with no result window interaction. The
-                     toggle enables/disables the mode (the configured
-                     combinations are preserved while it is off); the
-                     three slots are independent combinations, unset by
-                     default; the save policy and its folder apply to the
-                     "save image" action. Everything is a pending change
-                     until the user saves. -->
-                <Border Margin="0,12,0,0"
-                        Background="{DynamicResource SurfaceBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8">
-                    <Grid Margin="16">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <Grid Grid.Row="0">
+                     switch enables/disables the mode (the configured
+                     combinations are preserved while it is off); while it
+                     is off, the section shows only what the mode is, and
+                     the shortcuts and the save policy take no space. The
+                     three shortcuts are independent and unset by default;
+                     the save policy and its folder apply to the "save
+                     image" action. Everything is a pending change until
+                     the user saves. -->
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <Grid>
                             <TextBlock Text="Modo Direto"
                                        Style="{StaticResource PaneHeaderStyle}"
                                        VerticalAlignment="Center" />
                             <ToggleButton x:Name="DirectModeToggle"
-                                          Style="{StaticResource ToggleSwitchStyle}"
-                                          Content="Ativar Modo Direto"
+                                          Style="{StaticResource SwitchStyle}"
+                                          AutomationProperties.Name="Modo Direto"
                                           HorizontalAlignment="Right"
-                                          VerticalAlignment="Center"
                                           Checked="DirectModeToggle_Toggled"
                                           Unchecked="DirectModeToggle_Toggled" />
                         </Grid>
 
-                        <TextBlock Grid.Row="1"
-                                   Margin="0,4,0,0"
-                                   FontSize="13"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Text="Executa a ação imediatamente após a seleção, sem a janela de resultado. As combinações não configuradas não registram atalho." />
+                        <TextBlock Style="{StaticResource DescriptionStyle}"
+                                   Text="Executa a ação de cada atalho logo após a seleção, sem a janela de resultado." />
 
                         <StackPanel x:Name="DirectContent"
-                                    Grid.Row="2" Margin="0,10,0,0"
-                                    IsEnabled="False">
+                                    Margin="0,10,0,0"
+                                    Visibility="Collapsed">
 
                             <!-- The dynamic state of the direct mode (the
                                  pending configuration plus the live
-                                 registrations): it points the user to what
-                                 is configured and what is missing, and it
-                                 is hidden while the mode is off. -->
+                                 registrations): what is configured and
+                                 what is missing. -->
                             <TextBlock x:Name="DirectModeStateText"
-                                       Margin="0,0,0,8"
                                        FontSize="13"
+                                       Margin="0,0,0,6"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
-                                       TextWrapping="Wrap"
-                                       Visibility="Collapsed" />
+                                       TextWrapping="Wrap" />
 
-                            <!-- The three direct slots: the configured
+                            <!-- The three shortcuts: the configured
                                  combination (or "not configured") and the
                                  actions to record a new one or clear it.
                                  The Tag carries the slot id the shared
-                                 handlers use. -->
-                            <StackPanel x:Name="DirectSlotsPanel">
-                                <Grid Margin="0,2">
+                                 handlers use; the shared size group
+                                 aligns the combinations in one column. -->
+                            <StackPanel x:Name="DirectSlotsPanel" Grid.IsSharedSizeScope="True">
+                                <Grid Margin="0,3">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="SlotLabel" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
@@ -265,28 +248,27 @@
                                                VerticalAlignment="Center"
                                                TextWrapping="Wrap" />
                                     <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                        <Button Content="Alterar"
-                                                MinWidth="0" Padding="10,4" FontSize="12"
+                                        <Button Style="{StaticResource SmallButtonStyle}"
+                                                Content="Alterar"
+                                                AutomationProperties.Name="Alterar o atalho de copiar imagem"
                                                 Tag="2"
                                                 Click="SlotChangeButton_Click" />
                                         <Button x:Name="DirectCopyImageClearButton"
+                                                Style="{StaticResource SmallButtonStyle}"
                                                 Content="Limpar"
-                                                MinWidth="0" Padding="10,4" FontSize="12"
+                                                AutomationProperties.Name="Limpar o atalho de copiar imagem"
                                                 Margin="6,0,0,0"
                                                 Tag="2"
                                                 Click="SlotClearButton_Click" />
                                     </StackPanel>
                                 </Grid>
                                 <TextBlock x:Name="DirectCopyImageNote"
-                                           Margin="0,4,0,0"
-                                           FontSize="12"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           TextWrapping="Wrap"
-                                           Visibility="Collapsed" />
+                                           Style="{StaticResource NoteStyle}"
+                                           Margin="0,0,0,4" />
 
-                                <Grid Margin="0,10,0,2">
+                                <Grid Margin="0,3">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="SlotLabel" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
@@ -301,28 +283,27 @@
                                                VerticalAlignment="Center"
                                                TextWrapping="Wrap" />
                                     <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                        <Button Content="Alterar"
-                                                MinWidth="0" Padding="10,4" FontSize="12"
+                                        <Button Style="{StaticResource SmallButtonStyle}"
+                                                Content="Alterar"
+                                                AutomationProperties.Name="Alterar o atalho de OCR + copiar texto"
                                                 Tag="3"
                                                 Click="SlotChangeButton_Click" />
                                         <Button x:Name="DirectCopyTextClearButton"
+                                                Style="{StaticResource SmallButtonStyle}"
                                                 Content="Limpar"
-                                                MinWidth="0" Padding="10,4" FontSize="12"
+                                                AutomationProperties.Name="Limpar o atalho de OCR + copiar texto"
                                                 Margin="6,0,0,0"
                                                 Tag="3"
                                                 Click="SlotClearButton_Click" />
                                     </StackPanel>
                                 </Grid>
                                 <TextBlock x:Name="DirectCopyTextNote"
-                                           Margin="0,4,0,0"
-                                           FontSize="12"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           TextWrapping="Wrap"
-                                           Visibility="Collapsed" />
+                                           Style="{StaticResource NoteStyle}"
+                                           Margin="0,0,0,4" />
 
-                                <Grid Margin="0,10,0,2">
+                                <Grid Margin="0,3">
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="SlotLabel" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
@@ -337,28 +318,27 @@
                                                VerticalAlignment="Center"
                                                TextWrapping="Wrap" />
                                     <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                        <Button Content="Alterar"
-                                                MinWidth="0" Padding="10,4" FontSize="12"
+                                        <Button Style="{StaticResource SmallButtonStyle}"
+                                                Content="Alterar"
+                                                AutomationProperties.Name="Alterar o atalho de salvar imagem"
                                                 Tag="4"
                                                 Click="SlotChangeButton_Click" />
                                         <Button x:Name="DirectSaveImageClearButton"
+                                                Style="{StaticResource SmallButtonStyle}"
                                                 Content="Limpar"
-                                                MinWidth="0" Padding="10,4" FontSize="12"
+                                                AutomationProperties.Name="Limpar o atalho de salvar imagem"
                                                 Margin="6,0,0,0"
                                                 Tag="4"
                                                 Click="SlotClearButton_Click" />
                                     </StackPanel>
                                 </Grid>
                                 <TextBlock x:Name="DirectSaveImageNote"
-                                           Margin="0,4,0,0"
-                                           FontSize="12"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           TextWrapping="Wrap"
-                                           Visibility="Collapsed" />
+                                           Style="{StaticResource NoteStyle}"
+                                           Margin="0,0,0,4" />
                             </StackPanel>
 
-                            <!-- State: recording a direct slot. The same
-                                 dashed-border target the capture pane
+                            <!-- State: recording a direct shortcut. The
+                                 same dashed target the capture section
                                  uses; the shared handler writes the
                                  recorded combination to the slot that
                                  started the recording. -->
@@ -366,13 +346,11 @@
                                 <Grid x:Name="KeyCaptureTargetDirect"
                                       Focusable="True"
                                       Background="Transparent"
+                                      AutomationProperties.Name="Novo atalho do Modo Direto"
                                       GotKeyboardFocus="RecordingTarget_GotKeyboardFocus"
                                       LostKeyboardFocus="RecordingTarget_LostKeyboardFocus"
                                       PreviewKeyDown="RecordingTarget_PreviewKeyDown">
-                                    <Rectangle Stroke="{DynamicResource BorderStrongBrush}"
-                                               StrokeThickness="1"
-                                               StrokeDashArray="4 3"
-                                               IsHitTestVisible="False" />
+                                    <Rectangle Style="{StaticResource RecordingOutlineStyle}" />
                                     <StackPanel Margin="12,8">
                                         <TextBlock x:Name="RecordingDirectText"
                                                    FontSize="14"
@@ -391,207 +369,174 @@
                             </Grid>
 
                             <!-- The save policy of the "save image"
-                                 action: ask for a location on every
-                                 action (manual), or write to the folder
-                                 below (automatic). -->
-                            <TextBlock Text="Política de salvamento"
-                                       Style="{StaticResource PaneHeaderStyle}"
-                                       Margin="0,12,0,0" />
-
-                            <ListBox x:Name="DirectPolicySelector"
-                                     Margin="0,8,0,0"
-                                     SelectionChanged="DirectPolicySelector_SelectionChanged">
-                                <ListBoxItem>
-                                    <StackPanel>
-                                        <TextBlock Text="Manual"
-                                                   FontSize="13"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <TextBlock Text="Pergunta o local a cada ação (diálogo)"
-                                                   FontSize="11"
-                                                   Foreground="{DynamicResource TextMutedBrush}" />
-                                    </StackPanel>
-                                </ListBoxItem>
-                                <ListBoxItem>
-                                    <StackPanel>
-                                        <TextBlock Text="Automático"
-                                                   FontSize="13"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
-                                        <TextBlock Text="Salva na pasta escolhida, com nome único"
-                                                   FontSize="11"
-                                                   Foreground="{DynamicResource TextMutedBrush}" />
-                                    </StackPanel>
-                                </ListBoxItem>
-                            </ListBox>
+                                 action: ask for a location on every action
+                                 (manual), or write to the folder below
+                                 (automatic). -->
+                            <Grid Margin="0,10,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="Ao salvar imagem"
+                                           Style="{StaticResource SubHeaderStyle}" />
+                                <StackPanel Grid.Column="1"
+                                            Orientation="Horizontal"
+                                            Margin="14,0,0,0">
+                                    <RadioButton x:Name="PolicyManualOption"
+                                                 GroupName="DirectSavePolicy"
+                                                 Style="{StaticResource OptionRadioStyle}"
+                                                 Content="Perguntar onde salvar"
+                                                 Checked="DirectPolicyOption_Checked" />
+                                    <RadioButton x:Name="PolicyAutomaticOption"
+                                                 GroupName="DirectSavePolicy"
+                                                 Style="{StaticResource OptionRadioStyle}"
+                                                 Content="Salvar na pasta"
+                                                 Margin="16,0,0,0"
+                                                 Checked="DirectPolicyOption_Checked" />
+                                </StackPanel>
+                            </Grid>
 
                             <!-- The automatic policy's destination folder:
                                  shown (and required) only with the
                                  automatic policy; a missing folder blocks
-                                 saving the settings. -->
-                            <StackPanel x:Name="DirectFolderPanel" Margin="0,10,0,0">
-                                <TextBlock Text="Pasta de salvamento automático"
-                                           Style="{StaticResource PaneHeaderStyle}" />
-                                <Grid Margin="0,8,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox x:Name="DirectSaveFolderText"
-                                             Grid.Column="0"
-                                             Style="{StaticResource FolderTextBoxStyle}" />
-                                    <Button x:Name="BrowseFolderButton"
-                                            Grid.Column="1"
-                                            Content="Procurar…"
-                                            MinWidth="0" Padding="10,4" FontSize="12"
-                                            Margin="8,0,0,0"
-                                            Click="BrowseFolderButton_Click" />
-                                </Grid>
-                            </StackPanel>
+                                 saving the settings. The path is plain
+                                 text (it is chosen with Procurar…, never
+                                 typed), trimmed with the full path in the
+                                 tooltip. -->
+                            <Grid x:Name="DirectFolderPanel" Margin="0,8,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="Pasta"
+                                           Style="{StaticResource SubHeaderStyle}" />
+                                <TextBlock x:Name="DirectSaveFolderText"
+                                           Grid.Column="1"
+                                           Margin="12,0"
+                                           FontSize="13"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <Button x:Name="BrowseFolderButton"
+                                        Grid.Column="2"
+                                        Style="{StaticResource SmallButtonStyle}"
+                                        Content="Procurar…"
+                                        AutomationProperties.Name="Escolher a pasta de salvamento automático"
+                                        Click="BrowseFolderButton_Click" />
+                            </Grid>
                         </StackPanel>
-                    </Grid>
+                    </StackPanel>
                 </Border>
 
                 <!-- Start with Windows: the pending preference (Windows is
-                     changed only when the settings are saved, and a failure
-                     keeps the previous state); the note says what Windows
-                     really has when it differs from the saved preference. -->
-                <Border Margin="0,12,0,0"
-                        Background="{DynamicResource SurfaceBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8">
-                    <Grid Margin="16">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <Grid Grid.Row="0">
+                     changed only when the settings are saved, and a
+                     failure keeps the previous state); the note says what
+                     Windows really has when it differs from the saved
+                     preference. -->
+                <Border Style="{StaticResource CardStyle}">
+                    <StackPanel>
+                        <Grid>
                             <TextBlock Text="Iniciar com o Windows"
                                        Style="{StaticResource PaneHeaderStyle}"
                                        VerticalAlignment="Center" />
                             <ToggleButton x:Name="StartWithWindowsToggle"
-                                          Style="{StaticResource ToggleSwitchStyle}"
-                                          Content="Ativar"
+                                          Style="{StaticResource SwitchStyle}"
                                           AutomationProperties.Name="Iniciar com o Windows"
                                           HorizontalAlignment="Right"
-                                          VerticalAlignment="Center"
                                           Checked="StartWithWindowsToggle_Toggled"
                                           Unchecked="StartWithWindowsToggle_Toggled" />
                         </Grid>
-
-                        <TextBlock Grid.Row="1"
-                                   Margin="0,4,0,0"
-                                   FontSize="13"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Text="Inicia automaticamente com o Windows, sempre minimizado na bandeja." />
-
+                        <TextBlock Style="{StaticResource DescriptionStyle}"
+                                   Text="Abre o CapParse na bandeja quando você entra no Windows." />
                         <TextBlock x:Name="StartWithWindowsNote"
-                                   Grid.Row="2"
-                                   Margin="0,6,0,0"
-                                   FontSize="13"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Visibility="Collapsed" />
-                    </Grid>
+                                   Style="{StaticResource NoteStyle}"
+                                   Margin="0,6,0,0" />
+                    </StackPanel>
                 </Border>
 
-                <!-- Theme: the pending preference (Sistema/Claro/Escuro).
-                     The selection is applied when the settings are saved. -->
-                <Border Margin="0,12,0,0"
-                        Background="{DynamicResource SurfaceBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="8">
-                    <Grid Margin="16">
-                        <Grid.RowDefinitions>
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                            <RowDefinition Height="Auto" />
-                        </Grid.RowDefinitions>
-
-                        <TextBlock Grid.Row="0"
-                                   Text="Tema"
-                                   Style="{StaticResource PaneHeaderStyle}" />
-
-                        <TextBlock Grid.Row="1"
-                                   Margin="0,4,0,0"
-                                   FontSize="13"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   Text="A troca é aplicada ao salvar as configurações." />
-
-                        <!-- The items are in the enum order (System, Light,
-                             Dark), so the selected index is the preference. -->
-                        <ListBox x:Name="ThemeSelector"
-                                 Grid.Row="2"
-                                 Margin="0,8,0,0"
-                                 SelectionChanged="ThemeSelector_SelectionChanged">
-                            <ListBoxItem>
-                                <StackPanel>
-                                    <TextBlock Text="Sistema"
-                                               FontSize="13"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock Text="Acompanha o tema do Windows"
-                                               FontSize="11"
-                                               Foreground="{DynamicResource TextMutedBrush}" />
-                                </StackPanel>
-                            </ListBoxItem>
-                            <ListBoxItem>
-                                <StackPanel>
-                                    <TextBlock Text="Claro"
-                                               FontSize="13"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock Text="Força o tema claro"
-                                               FontSize="11"
-                                               Foreground="{DynamicResource TextMutedBrush}" />
-                                </StackPanel>
-                            </ListBoxItem>
-                            <ListBoxItem>
-                                <StackPanel>
-                                    <TextBlock Text="Escuro"
-                                               FontSize="13"
-                                               Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    <TextBlock Text="Força o tema escuro"
-                                               FontSize="11"
-                                               Foreground="{DynamicResource TextMutedBrush}" />
-                                </StackPanel>
-                            </ListBoxItem>
-                        </ListBox>
+                <!-- Theme: the pending preference (Sistema/Claro/Escuro),
+                     applied when the settings are saved. The Tag is the
+                     ThemePreference value. -->
+                <Border Style="{StaticResource CardStyle}">
+                    <Grid>
+                        <TextBlock Text="Tema"
+                                   Style="{StaticResource PaneHeaderStyle}"
+                                   VerticalAlignment="Center" />
+                        <StackPanel Orientation="Horizontal"
+                                    HorizontalAlignment="Right">
+                            <RadioButton x:Name="ThemeSystemOption"
+                                         GroupName="ThemePreference"
+                                         Style="{StaticResource OptionRadioStyle}"
+                                         Content="Sistema"
+                                         ToolTip="Acompanha o tema do Windows"
+                                         Tag="0"
+                                         Checked="ThemeOption_Checked" />
+                            <RadioButton x:Name="ThemeLightOption"
+                                         GroupName="ThemePreference"
+                                         Style="{StaticResource OptionRadioStyle}"
+                                         Content="Claro"
+                                         Margin="16,0,0,0"
+                                         Tag="1"
+                                         Checked="ThemeOption_Checked" />
+                            <RadioButton x:Name="ThemeDarkOption"
+                                         GroupName="ThemePreference"
+                                         Style="{StaticResource OptionRadioStyle}"
+                                         Content="Escuro"
+                                         Margin="16,0,0,0"
+                                         Tag="2"
+                                         Checked="ThemeOption_Checked" />
+                        </StackPanel>
                     </Grid>
                 </Border>
             </StackPanel>
+        </ScrollViewer>
 
-            <!-- The settings file could not be loaded or saved safely: an
-                 inline notice next to the save action, never a modal
-                 dialog. -->
-            <TextBlock x:Name="SettingsNoticeText"
-                       Grid.Row="2"
-                       Margin="0,16,0,0"
-                       FontSize="13"
-                       Foreground="{DynamicResource WarningBrush}"
-                       TextWrapping="Wrap"
-                       Visibility="Collapsed" />
-
-            <!-- The transactional footer: save commits every pending
-                 change (validated, applied and persisted as a unit);
-                 cancel — like closing the window — discards them and
-                 keeps the previous settings and registrations. -->
-            <StackPanel Grid.Row="3"
-                        Orientation="Horizontal"
-                        HorizontalAlignment="Right"
-                        Margin="0,16,0,0">
-                <Button x:Name="SaveButton"
-                        Style="{StaticResource AccentButtonStyle}"
-                        Content="Salvar"
-                        MinWidth="100"
-                        Click="SaveButton_Click" />
-                <Button x:Name="CancelButton"
-                        Content="Cancelar"
-                        MinWidth="100"
-                        Margin="8,0,0,0"
-                        Click="CancelButton_Click" />
+        <!-- The transactional footer, outside the scrolling area so it is
+             always visible: save commits every pending change (validated,
+             applied and persisted as a unit); cancel — like Esc or closing
+             the window — discards them and keeps the previous settings and
+             registrations. The window's notice (a refused save, the
+             settings file) sits right above the actions. -->
+        <Border Grid.Row="1"
+                BorderThickness="0,1,0,0"
+                BorderBrush="{DynamicResource BorderBrush}"
+                Background="{DynamicResource BackgroundBrush}">
+            <StackPanel Margin="20,12,20,16">
+                <TextBlock x:Name="SettingsNoticeText"
+                           Margin="0,0,0,10"
+                           FontSize="13"
+                           Foreground="{DynamicResource WarningBrush}"
+                           TextWrapping="Wrap"
+                           Visibility="Collapsed" />
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0"
+                               Text="Nada muda até você salvar."
+                               FontSize="12"
+                               Margin="0,0,12,0"
+                               VerticalAlignment="Center"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextMutedBrush}" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal">
+                        <Button x:Name="SaveButton"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Content="Salvar"
+                                MinWidth="100"
+                                Click="SaveButton_Click" />
+                        <Button x:Name="CancelButton"
+                                Content="Cancelar"
+                                MinWidth="100"
+                                Margin="8,0,0,0"
+                                Click="CancelButton_Click" />
+                    </StackPanel>
+                </Grid>
             </StackPanel>
-        </Grid>
-    </ScrollViewer>
+        </Border>
+    </Grid>
 </Window>

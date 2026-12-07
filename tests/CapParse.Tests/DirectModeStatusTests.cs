@@ -92,7 +92,7 @@ public class DirectModeStatusTests
         var message = DirectModeStatus.Message(true, Slots(), NoneRegistered);
 
         Assert.NotNull(message);
-        Assert.Contains("Nenhum atalho configurado", message);
+        Assert.Contains("Nenhum atalho definido", message);
     }
 
     [Fact]
@@ -104,10 +104,10 @@ public class DirectModeStatusTests
         var message = DirectModeStatus.Message(true, Slots(copyImage: CtrlA()), NoneRegistered);
 
         Assert.NotNull(message);
-        Assert.Contains("Ações sem atalho", message);
+        Assert.Contains("Ainda sem atalho", message);
         Assert.Contains("OCR + copiar texto", message);
         Assert.Contains("salvar imagem", message);
-        Assert.DoesNotContain("copiar imagem", message.Split("Ações sem atalho:")[1]);
+        Assert.DoesNotContain("copiar imagem", message.Split("Ainda sem atalho:")[1]);
     }
 
     [Fact]
@@ -118,7 +118,7 @@ public class DirectModeStatusTests
             Slots(CtrlA(), CtrlB(), CtrlShiftX()),
             _ => true);
 
-        Assert.Equal("Configuração completa: os três atalhos estão ativos.", message);
+        Assert.Equal("Os três atalhos estão ativos.", message);
     }
 
     [Fact]

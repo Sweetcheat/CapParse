@@ -79,8 +79,8 @@
             </Style>
 
             <!-- Slim, borderless list: items are the visual unit. Kept
-                 in this window (the item style is shared): the history
-                 list scrolls on its own, unlike the settings lists. -->
+                 in this window (the item style is shared): only the
+                 history list uses one. -->
             <ControlTemplate x:Key="ListBoxTemplate" TargetType="ListBox">
                 <ScrollViewer x:Name="PART_ItemsHost"
                               Focusable="False"

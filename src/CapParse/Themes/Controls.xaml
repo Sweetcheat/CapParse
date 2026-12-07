@@ -4,17 +4,18 @@
         CapParse shared control styles: the single definition of the
         styles that MainWindow, SettingsWindow and FirstRunWindow have in
         common (the button shapes, the toggle, the list item, the pane
-        header). Built only on the semantic theme tokens (DynamicResource),
-        so every element re-skins when Theme.Light.xaml / Theme.Dark.xaml
-        is swapped in the application resources.
+        header) and the generic controls they use (the on/off switch, the
+        option button). Built only on the semantic theme tokens
+        (DynamicResource), so every element re-skins when Theme.Light.xaml
+        / Theme.Dark.xaml is swapped in the application resources.
 
         Each window merges this dictionary into its own Window.Resources,
         not App.xaml, on purpose: the implicit styles (Button, ListBoxItem)
         keep the window scope they always had — they never reach a window
         that does not merge them — and the theme service, which swaps the
         theme dictionary in the application resources, gains no ordering
-        dependency. Styles that belong to one window (or differ between
-        windows, like the list templates) stay in that window.
+        dependency. Styles that belong to one window (like the history
+        list's template) stay in that window.
     -->
 
     <!-- Shared button template: rounded chrome, a hover/pressed
@@ -203,6 +204,142 @@
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="FocusVisualStyle" Value="{x:Null}" />
         <Setter Property="Template" Value="{StaticResource ListBoxItemTemplate}" />
+    </Style>
+
+    <!-- On/off switch (beta.6 M-UX2): a track and a knob plus the state
+         written next to it ("Ativado" / "Desativado"), so the state never
+         depends on color alone. The text is part of the template; the
+         control's accessible name (AutomationProperties.Name) says what
+         is switched, and the ToggleButton exposes the on/off state to
+         assistive technology. Same hover/pressed overlay, focus ring and
+         disabled opacity as the buttons. -->
+    <ControlTemplate x:Key="SwitchTemplate" TargetType="ToggleButton">
+        <Grid Background="Transparent">
+            <Border x:Name="FocusRing"
+                    CornerRadius="8"
+                    Margin="-6,-4"
+                    BorderThickness="2"
+                    BorderBrush="{DynamicResource FocusBorderBrush}"
+                    Opacity="0" />
+            <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="StateText"
+                           Text="Desativado"
+                           FontSize="13"
+                           Margin="0,0,10,0"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                <Border x:Name="Track"
+                        Width="40"
+                        Height="20"
+                        CornerRadius="10"
+                        BorderThickness="1"
+                        BorderBrush="{DynamicResource BorderStrongBrush}"
+                        Background="{DynamicResource SurfaceSecondaryBrush}"
+                        VerticalAlignment="Center">
+                    <Grid>
+                        <Ellipse x:Name="Knob"
+                                 Width="12"
+                                 Height="12"
+                                 Margin="4,0"
+                                 HorizontalAlignment="Left"
+                                 VerticalAlignment="Center"
+                                 Fill="{DynamicResource TextSecondaryBrush}" />
+                        <Border x:Name="Overlay"
+                                CornerRadius="10"
+                                Background="Transparent"
+                                IsHitTestVisible="False" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="StateText" Property="Text" Value="Ativado" />
+                <Setter TargetName="StateText" Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                <Setter TargetName="Track" Property="Background" Value="{DynamicResource AccentBrush}" />
+                <Setter TargetName="Track" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right" />
+                <Setter TargetName="Knob" Property="Fill" Value="{DynamicResource OnAccentBrush}" />
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Overlay" Property="Background"
+                        Value="{DynamicResource SubtleOverlayBrush}" />
+            </Trigger>
+            <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Overlay" Property="Background"
+                        Value="{DynamicResource SubtlePressedBrush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="FocusRing" Property="Opacity" Value="1" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style x:Key="SwitchStyle" TargetType="ToggleButton">
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template" Value="{StaticResource SwitchTemplate}" />
+    </Style>
+
+    <!-- Option in a small set of mutually exclusive choices (beta.6
+         M-UX2): a ring with an accent dot when chosen, so the choice is
+         shown by shape as well as by color. Same hover overlay, focus
+         ring and disabled opacity as the other controls. -->
+    <ControlTemplate x:Key="OptionRadioTemplate" TargetType="RadioButton">
+        <Grid Background="Transparent">
+            <Border x:Name="FocusRing"
+                    CornerRadius="6"
+                    Margin="-5,-3"
+                    BorderThickness="2"
+                    BorderBrush="{DynamicResource FocusBorderBrush}"
+                    Opacity="0" />
+            <StackPanel Orientation="Horizontal">
+                <Grid Width="16" Height="16" VerticalAlignment="Center">
+                    <Ellipse x:Name="Ring"
+                             StrokeThickness="1.5"
+                             Stroke="{DynamicResource BorderStrongBrush}"
+                             Fill="{DynamicResource SurfaceBrush}" />
+                    <Ellipse x:Name="Dot"
+                             Width="8"
+                             Height="8"
+                             Fill="{DynamicResource AccentBrush}"
+                             Visibility="Collapsed" />
+                    <Ellipse x:Name="Overlay"
+                             Fill="Transparent"
+                             IsHitTestVisible="False" />
+                </Grid>
+                <ContentPresenter Margin="8,0,0,0" VerticalAlignment="Center" />
+            </StackPanel>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+                <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource AccentBrush}" />
+            </Trigger>
+            <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Overlay" Property="Fill"
+                        Value="{DynamicResource SubtleOverlayBrush}" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="FocusRing" Property="Opacity" Value="1" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
+    <Style x:Key="OptionRadioStyle" TargetType="RadioButton">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template" Value="{StaticResource OptionRadioTemplate}" />
     </Style>
 
     <!-- Section header inside a pane. -->
