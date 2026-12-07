@@ -510,7 +510,9 @@ public partial class App : Application
             CurrentSettings.DirectModeEnabled,
             ApplyFirstRunMode,
             StartWithWindows.IsEnabled(_startup.GetState()),
-            _startup.IsAvailable ? SetStartWithWindows : null).Show();
+            _startup.IsAvailable ? SetStartWithWindows : null,
+            () => Shortcuts.DirectModeNeedsShortcuts,
+            ShowDirectShortcutSettings).Show();
     }
 
     /// <summary>
@@ -576,7 +578,13 @@ public partial class App : Application
         var choice = FirstRunMode.Choose(
             _session, direct, edit => ApplySettings(edit, SettingsSaveKind.Automatic));
 
-        if (choice is { Applied: { } result, Message: { } message })
+        // A direct choice also says how to capture now, from the shortcuts
+        // in force after it was applied — or what is still missing.
+        var outcome = direct && choice.Message is { } directMessage
+            ? FirstRunMode.WithDirectGuidance(directMessage, Shortcuts)
+            : choice.Message;
+
+        if (choice is { Applied: { } result } && outcome is { } message)
         {
             switch (result.Outcome)
             {
@@ -597,7 +605,7 @@ public partial class App : Application
             }
         }
 
-        return choice.Message;
+        return outcome;
     }
 
     private async void StartCapture(DirectAction action = DirectAction.None)
@@ -1419,7 +1427,8 @@ public partial class App : Application
             TryStartTraditionalCapture,
             ToggleStartWithWindows,
             ShowSettings,
-            ExitApplication);
+            ExitApplication,
+            ShowDirectShortcutSettings);
 
         _trayIcon = new WinForms.NotifyIcon
         {
@@ -1473,7 +1482,12 @@ public partial class App : Application
     {
         if (_trayMenu is { } menu)
         {
-            menu.SetCaptureEnabled(Shortcuts.TraditionalCaptureAllowed);
+            var shortcuts = Shortcuts;
+            menu.SetCaptureEnabled(shortcuts.TraditionalCaptureAllowed);
+
+            // A disabled "Capturar" says why, and the direct mode with no
+            // working shortcut offers the way to configure one.
+            menu.SetCaptureContext(shortcuts.TrayCaptureText, shortcuts.DirectModeNeedsShortcuts);
         }
     }
 
@@ -1595,6 +1609,19 @@ public partial class App : Application
         }
 
         _settingsWindow.Activate();
+    }
+
+    /// <summary>
+    /// Opens the settings window at the direct mode's shortcuts — the way out
+    /// of a direct mode with no working shortcut, offered by the first-run
+    /// outcome and by the tray. The same single window as
+    /// <see cref="ShowSettings"/>: nothing is applied until the user saves,
+    /// and cancelling keeps the settings in force.
+    /// </summary>
+    private void ShowDirectShortcutSettings()
+    {
+        ShowSettings();
+        _settingsWindow?.ShowDirectShortcuts();
     }
 
     /// <summary>

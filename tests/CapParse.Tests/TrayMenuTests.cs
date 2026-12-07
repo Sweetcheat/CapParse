@@ -85,7 +85,7 @@ public class TrayMenuTests
             var menu = NewMenu(() => { }, () => { }, () => { });
 
             Assert.Equal(
-                new[] { "Abrir CapParse", "Capturar", "", "Iniciar com o Windows", "Configurações", "", "Sair" },
+                new[] { "Abrir CapParse", "Capturar", "Configurar atalhos do Modo Direto…", "", "Iniciar com o Windows", "Configurações", "", "Sair" },
                 menu.Menu.Items.Cast<ToolStripItem>().Select(item => item is ToolStripSeparator ? "" : item.Text));
         });
     }
@@ -134,6 +134,45 @@ public class TrayMenuTests
         Action onSettings,
         Action onExit,
         Action? onOpen = null,
-        Action? onToggle = null)
-        => new(onOpen ?? (() => { }), onCapture, onToggle ?? (() => { }), onSettings, onExit);
+        Action? onToggle = null,
+        Action? onConfigureShortcuts = null)
+        => new(onOpen ?? (() => { }), onCapture, onToggle ?? (() => { }), onSettings, onExit,
+            onConfigureShortcuts ?? (() => { }));
+
+    [Fact]
+    public void ShortcutSetupItem_IsHiddenByDefault_AndFollowsTheContext()
+    {
+        FirstRunWindowTests.RunOnStaThread(() =>
+        {
+            var menu = NewMenu(() => { }, () => { }, () => { });
+            Assert.False(menu.ConfigureShortcutsItem.Available);
+            Assert.Equal("Capturar", menu.CaptureItem.Text);
+
+            menu.SetCaptureContext("Capturar — Modo Direto ativo, sem atalhos", offerShortcutSetup: true);
+            Assert.Equal("Capturar — Modo Direto ativo, sem atalhos", menu.CaptureItem.Text);
+            Assert.True(menu.ConfigureShortcutsItem.Available);
+
+            menu.SetCaptureContext("Capturar", offerShortcutSetup: false);
+            Assert.Equal("Capturar", menu.CaptureItem.Text);
+            Assert.False(menu.ConfigureShortcutsItem.Available);
+        });
+    }
+
+    [Fact]
+    public void ShortcutSetupItem_OpensTheShortcutSettings_AndSitsRightAfterCapture()
+    {
+        FirstRunWindowTests.RunOnStaThread(() =>
+        {
+            var opened = 0;
+            var menu = NewMenu(() => { }, () => { }, () => { }, onConfigureShortcuts: () => opened++);
+            menu.SetCaptureContext("Capturar — Modo Direto ativo, sem atalhos", offerShortcutSetup: true);
+
+            menu.ConfigureShortcutsItem.PerformClick();
+
+            Assert.Equal(1, opened);
+            Assert.Equal(
+                menu.Menu.Items.IndexOf(menu.CaptureItem) + 1,
+                menu.Menu.Items.IndexOf(menu.ConfigureShortcutsItem));
+        });
+    }
 }

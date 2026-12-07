@@ -49,4 +49,34 @@ public static class FirstRunMode
             session.EndEdit(edit);
         }
     }
+
+    /// <summary>
+    /// The outcome of a direct choice, completed with how to capture now
+    /// (read from the shortcuts in force after the choice was applied): the
+    /// active direct shortcuts, or — when none can start a capture — what is
+    /// missing. A choice that left the direct mode off (refused, rejected)
+    /// keeps its message as it is.
+    /// </summary>
+    public static string WithDirectGuidance(string message, ShortcutStatus shortcuts)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(shortcuts);
+
+        if (!shortcuts.DirectModeEnabled)
+        {
+            return message;
+        }
+
+        var active = shortcuts.ActiveDirectShortcuts;
+        if (active.Count > 0)
+        {
+            return message + " Atalhos: " + string.Join(
+                "; ",
+                active.Select(slot => $"{slot.Combination!.DisplayString} — {DirectModeStatus.SlotName(slot.Slot)}")) + ".";
+        }
+
+        return shortcuts.AnyDirectSlotConfigured
+            ? message + " Nenhum atalho do Modo Direto pôde ser ativado agora; confira-os em Configurações."
+            : message + " Defina pelo menos um atalho para começar a capturar.";
+    }
 }

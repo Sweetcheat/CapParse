@@ -13,8 +13,8 @@ namespace CapParse;
 public enum FirstRunModeChoice
 {
     /// <summary>
-    /// No choice was made (the window was closed or "Agora não" was
-    /// clicked): the mode in force is kept — the traditional mode, unless
+    /// No choice was made (the window was closed without a choice):
+    /// the mode in force is kept — the traditional mode, unless
     /// the settings file already had the direct mode enabled.
     /// </summary>
     Deferred,
@@ -74,13 +74,20 @@ public partial class FirstRunWindow : Window
     // taken as a new choice.
     private bool _showingStartWithWindows;
 
+    // Read after a direct choice was applied: the direct mode is in force
+    // with no shortcut that can start a capture.
+    private readonly Func<bool>? _needsShortcutSetup;
+
+    // Opens the settings at the direct mode's shortcuts.
+    private readonly Action? _configureShortcuts;
+
     /// <param name="howToCapture">
     /// The line that tells the user how to start a capture, already
     /// adapted to the shortcuts in force.
     /// </param>
     /// <param name="directModeActive">
     /// The direct mode is already in force (the settings file had it
-    /// enabled): "Agora não" keeps it, and the note says so.
+    /// enabled): closing the window keeps it, and the note says so.
     /// </param>
     /// <param name="applyMode">
     /// Applies the chosen mode (true: direct, false: traditional) and
@@ -95,15 +102,28 @@ public partial class FirstRunWindow : Window
     /// Applies the "start with Windows" choice and returns what Windows has
     /// afterwards; null leaves the option disabled.
     /// </param>
+    /// <param name="needsShortcutSetup">
+    /// Read after a direct choice was applied: true when the direct mode is
+    /// in force with no shortcut that can start a capture.
+    /// </param>
+    /// <param name="configureShortcuts">
+    /// Opens the settings at the direct mode's shortcuts. With
+    /// <paramref name="needsShortcutSetup"/>, it turns the direct outcome
+    /// into a way forward ("Configurar atalhos") instead of a dead end.
+    /// </param>
     public FirstRunWindow(
         string howToCapture,
         bool directModeActive,
         Func<bool, string?> applyMode,
         bool startWithWindows = false,
-        Func<bool, StartWithWindowsResult>? setStartWithWindows = null)
+        Func<bool, StartWithWindowsResult>? setStartWithWindows = null,
+        Func<bool>? needsShortcutSetup = null,
+        Action? configureShortcuts = null)
     {
         _applyMode = applyMode;
         _setStartWithWindows = setStartWithWindows;
+        _needsShortcutSetup = needsShortcutSetup;
+        _configureShortcuts = configureShortcuts;
         InitializeComponent();
         HowToCaptureText.Text = howToCapture;
         ShowStartWithWindows(startWithWindows);
@@ -111,7 +131,7 @@ public partial class FirstRunWindow : Window
         if (directModeActive)
         {
             DeferNoteText.Text =
-                "Agora não mantém o Modo Direto, que já está ativo. Você pode mudar essa escolha em Configurações.";
+                "O Modo Direto já está ativo: fechar esta janela o mantém. Você pode mudar essa escolha em Configurações.";
         }
 
         // The window sizes itself to its content (SizeToContent="Height"),
@@ -137,9 +157,6 @@ public partial class FirstRunWindow : Window
     private void DirectButton_Click(object sender, RoutedEventArgs e)
         => Choose(FirstRunModeChoice.Direct);
 
-    private void DeferButton_Click(object sender, RoutedEventArgs e)
-        => ChooseAndClose(FirstRunModeChoice.Deferred);
-
     /// <summary>
     /// A mode choice is applied right away. When something had to be
     /// applied, the window does not close: the choice card is replaced by
@@ -162,11 +179,38 @@ public partial class FirstRunWindow : Window
         DirectConfirmationMessage.Text = outcome;
         ChoiceCard.Visibility = Visibility.Collapsed;
         DirectConfirmationCard.Visibility = Visibility.Visible;
+
+        // A direct mode that cannot capture yet (no shortcut works) is
+        // never a dead end: "Configurar atalhos" becomes the primary action
+        // and "Fechar" a secondary one.
+        if (choice == FirstRunModeChoice.Direct
+            && _configureShortcuts is not null
+            && _needsShortcutSetup?.Invoke() == true)
+        {
+            ConfigureShortcutsButton.Visibility = Visibility.Visible;
+            ConfigureShortcutsButton.IsDefault = true;
+            CloseButton.IsDefault = false;
+            CloseButton.ClearValue(StyleProperty);
+            ConfigureShortcutsButton.Focus();
+            return;
+        }
+
         CloseButton.Focus();
     }
 
     private void CloseButton_Click(object sender, RoutedEventArgs e)
         => Close();
+
+    /// <summary>
+    /// Closes the presentation and opens the settings at the direct mode's
+    /// shortcuts. The choice stays the direct mode; nothing else is applied
+    /// until the user saves the settings.
+    /// </summary>
+    private void ConfigureShortcutsButton_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+        _configureShortcuts?.Invoke();
+    }
 
     /// <summary>
     /// The "start with Windows" option is applied when it is toggled (the
@@ -191,11 +235,5 @@ public partial class FirstRunWindow : Window
         _showingStartWithWindows = true;
         StartWithWindowsToggle.IsChecked = enabled;
         _showingStartWithWindows = false;
-    }
-
-    private void ChooseAndClose(FirstRunModeChoice choice)
-    {
-        Choice = choice;
-        Close();
     }
 }

@@ -468,6 +468,39 @@ public partial class SettingsWindow : Window
     }
 
     /// <summary>
+    /// Brings the direct mode's shortcuts forward — called when the window is
+    /// opened to configure them (the first-run outcome, the tray): the section
+    /// is scrolled into view and the focus waits on the first shortcut's
+    /// "Alterar" (or on the switch while the mode is off in this window).
+    /// The focus is set as the window's logical focus, which Windows turns
+    /// into the keyboard focus when the window is activated. Nothing is
+    /// edited: the pending change stays exactly as it was.
+    /// </summary>
+    internal void ShowDirectShortcuts()
+    {
+        var target = Pending.DirectModeEnabled
+            ? (IInputElement)DirectCopyImageChangeButton
+            : DirectModeToggle;
+        FocusManager.SetFocusedElement(this, target);
+        target.Focus();
+
+        if (IsLoaded)
+        {
+            DirectModeCard.BringIntoView();
+        }
+        else
+        {
+            RoutedEventHandler? reveal = null;
+            reveal = (_, _) =>
+            {
+                Loaded -= reveal;
+                DirectModeCard.BringIntoView();
+            };
+            Loaded += reveal;
+        }
+    }
+
+    /// <summary>
     /// Checks one option of a group (the group unchecks the others) only
     /// when it is not checked yet, so the display never echoes a change.
     /// </summary>

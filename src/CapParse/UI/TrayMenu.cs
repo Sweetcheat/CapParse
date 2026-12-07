@@ -29,13 +29,15 @@ public sealed class TrayMenu
         Action onCapture,
         Action onToggleStartWithWindows,
         Action onSettings,
-        Action onExit)
+        Action onExit,
+        Action onConfigureShortcuts)
     {
         ArgumentNullException.ThrowIfNull(onOpen);
         ArgumentNullException.ThrowIfNull(onCapture);
         ArgumentNullException.ThrowIfNull(onToggleStartWithWindows);
         ArgumentNullException.ThrowIfNull(onSettings);
         ArgumentNullException.ThrowIfNull(onExit);
+        ArgumentNullException.ThrowIfNull(onConfigureShortcuts);
 
         // The way back to the main window when the application started
         // minimized with Windows (the double click does the same).
@@ -44,6 +46,12 @@ public sealed class TrayMenu
 
         CaptureItem = new ToolStripMenuItem("Capturar");
         CaptureItem.Click += (_, _) => onCapture();
+
+        // Offered only while the direct mode is in force with no shortcut that
+        // can start a capture (see SetCaptureContext): the way out of that
+        // state, straight to the direct mode's shortcuts in the settings.
+        ConfigureShortcutsItem = new ToolStripMenuItem("Configurar atalhos do Modo Direto…") { Available = false };
+        ConfigureShortcutsItem.Click += (_, _) => onConfigureShortcuts();
 
         // Not CheckOnClick: the check mark is set by the application from
         // what Windows really has after the change, never assumed.
@@ -58,6 +66,7 @@ public sealed class TrayMenu
 
         Menu.Items.Add(OpenItem);
         Menu.Items.Add(CaptureItem);
+        Menu.Items.Add(ConfigureShortcutsItem);
         Menu.Items.Add(new ToolStripSeparator());
         Menu.Items.Add(StartWithWindowsItem);
         Menu.Items.Add(SettingsItem);
@@ -106,4 +115,22 @@ public sealed class TrayMenu
     /// </summary>
     public void SetCaptureEnabled(bool enabled)
         => CaptureItem.Enabled = enabled;
+
+    /// <summary>
+    /// The "Configurar atalhos do Modo Direto…" item: available only while
+    /// the direct mode has no shortcut that can start a capture.
+    /// </summary>
+    public ToolStripMenuItem ConfigureShortcutsItem { get; }
+
+    /// <summary>
+    /// Sets the "Capturar" item's text — which says why the item is
+    /// unavailable while it is (see <c>ShortcutStatus.TrayCaptureText</c>) —
+    /// and whether the shortcut setup item is offered.
+    /// </summary>
+    public void SetCaptureContext(string text, bool offerShortcutSetup)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(text);
+        CaptureItem.Text = text;
+        ConfigureShortcutsItem.Available = offerShortcutSetup;
+    }
 }

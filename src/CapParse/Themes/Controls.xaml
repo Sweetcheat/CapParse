@@ -3,7 +3,7 @@
     <!--
         CapParse shared control styles: the single definition of the
         styles that MainWindow, SettingsWindow and FirstRunWindow have in
-        common (the button shapes, the toggle, the list item, the pane
+        common (the button shapes, the list item, the pane
         header) and the generic controls they use (the on/off switch, the
         option button). Built only on the semantic theme tokens
         (DynamicResource), so every element re-skins when Theme.Light.xaml
@@ -23,55 +23,6 @@
          and the accent fill) and an outer focus ring. The dotted
          WPF focus visual is replaced by the ring. -->
     <ControlTemplate x:Key="ButtonTemplate" TargetType="Button">
-        <Grid>
-            <Border x:Name="FocusRing"
-                    CornerRadius="10"
-                    Margin="2"
-                    BorderThickness="2"
-                    BorderBrush="{DynamicResource FocusBorderBrush}"
-                    Opacity="0" />
-            <Border x:Name="Chrome"
-                    CornerRadius="6"
-                    Background="{TemplateBinding Background}"
-                    BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}">
-                <Grid>
-                    <ContentPresenter HorizontalAlignment="Center"
-                                      VerticalAlignment="Center"
-                                      Margin="{TemplateBinding Padding}" />
-                    <Border x:Name="Overlay"
-                            CornerRadius="6"
-                            Background="Transparent"
-                            IsHitTestVisible="False" />
-                </Grid>
-            </Border>
-        </Grid>
-        <ControlTemplate.Triggers>
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Overlay" Property="Background"
-                        Value="{DynamicResource SubtleOverlayBrush}" />
-            </Trigger>
-            <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Overlay" Property="Background"
-                        Value="{DynamicResource SubtlePressedBrush}" />
-            </Trigger>
-            <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                <Setter TargetName="FocusRing" Property="Opacity" Value="1" />
-            </Trigger>
-            <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.45" />
-            </Trigger>
-        </ControlTemplate.Triggers>
-    </ControlTemplate>
-
-    <!-- The same shape as the button template, for the toggles (the
-         direct mode and "start with Windows"): a ControlTemplate's
-         TargetType must match the type of the control it is applied
-         to, and a ToggleButton is not a Button (the other way around
-         is), so the toggle needs its own copy of the template. Pointing the toggle at the Button-typed
-         template makes WPF throw when the window is shown (the first
-         layout pass is when the template is instantiated). -->
-    <ControlTemplate x:Key="ToggleButtonTemplate" TargetType="ToggleButton">
         <Grid>
             <Border x:Name="FocusRing"
                     CornerRadius="10"
@@ -134,32 +85,6 @@
         <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
         <Setter Property="BorderThickness" Value="0" />
-    </Style>
-
-    <!-- The on/off toggle (direct mode, start with Windows): the
-         button shape, with the accent fill while checked (the same
-         states as the buttons). The template is the ToggleButton-typed
-         one (a Button-typed template cannot be applied to a
-         ToggleButton). -->
-    <Style x:Key="ToggleSwitchStyle" TargetType="ToggleButton">
-        <Setter Property="Background" Value="{DynamicResource SurfaceSecondaryBrush}" />
-        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="14,7" />
-        <Setter Property="MinWidth" Value="110" />
-        <Setter Property="FontSize" Value="13" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-        <Setter Property="Template" Value="{StaticResource ToggleButtonTemplate}" />
-        <Style.Triggers>
-            <Trigger Property="IsChecked" Value="True">
-                <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-                <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
-                <Setter Property="BorderThickness" Value="0" />
-            </Trigger>
-        </Style.Triggers>
     </Style>
 
     <!-- List item: hover overlay, accent-tinted selection, focus

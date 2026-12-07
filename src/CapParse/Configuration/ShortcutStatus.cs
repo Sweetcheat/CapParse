@@ -56,6 +56,42 @@ public sealed class ShortcutStatus
 
     public bool AnyDirectSlotConfigured => DirectSlots.Any(slot => slot.Combination is not null);
 
+    /// <summary>The direct shortcuts that can start a capture right now (configured and registered).</summary>
+    public IReadOnlyList<DirectShortcut> ActiveDirectShortcuts
+        => DirectSlots.Where(slot => slot.Registered && slot.Combination is not null).ToList();
+
+    /// <summary>
+    /// The direct mode is in force but no direct shortcut can start a capture
+    /// (none configured, or none registered): the traditional capture is off
+    /// by design, so the user has no way to capture until a shortcut works.
+    /// </summary>
+    public bool DirectModeNeedsShortcuts => DirectModeEnabled && ActiveDirectShortcuts.Count == 0;
+
+    /// <summary>
+    /// The tray's "Capturar" item text: plain while the traditional capture
+    /// may start; otherwise it says why the item is unavailable, so a
+    /// disabled item never stands without context.
+    /// </summary>
+    public string TrayCaptureText
+    {
+        get
+        {
+            if (TraditionalCaptureAllowed)
+            {
+                return "Capturar";
+            }
+
+            if (!DirectModeEnabled)
+            {
+                return "Capturar — pausado enquanto o Modo Direto é editado";
+            }
+
+            return DirectModeNeedsShortcuts
+                ? "Capturar — Modo Direto ativo, sem atalhos"
+                : "Capturar — Modo Direto ativo: use os atalhos";
+        }
+    }
+
     /// <summary>
     /// The main window's hint: how a capture can be started right now. It
     /// only points at the tray menu when its "Capturar" item is enabled.

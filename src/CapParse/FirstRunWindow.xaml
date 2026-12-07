@@ -11,7 +11,7 @@
 
     <!--
         Window-scoped styles: this window has none of its own; the shared
-        control styles (buttons, the toggle) come from Themes/Controls.xaml,
+        control styles (buttons, the switch) come from Themes/Controls.xaml,
         built on the semantic theme tokens (DynamicResource), so every
         element re-skins when the theme dictionary is swapped.
     -->
@@ -21,7 +21,7 @@
 
     <!--
         The content is sized to fit (SizeToContent="Height" on the window),
-        so the welcome text and the button are never clipped, no matter how
+        so the welcome text and the buttons are never clipped, no matter how
         the dynamic "how to capture" line wraps. The ScrollViewer is a
         protection for the extreme case in which the content is taller than
         the available desktop area (large fonts on a low screen): its
@@ -38,191 +38,197 @@
                 <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
 
-        <TextBlock Grid.Row="0"
-                   Text="Bem-vindo ao CapParse"
-                   FontSize="20"
-                   FontWeight="SemiBold"
-                   Foreground="{DynamicResource TextPrimaryBrush}"
-                   HorizontalAlignment="Left" />
+            <TextBlock Grid.Row="0"
+                       Text="Bem-vindo ao CapParse"
+                       FontSize="20"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimaryBrush}"
+                       HorizontalAlignment="Left" />
 
-        <Border Grid.Row="1"
-                Margin="0,12,0,0"
-                Background="{DynamicResource SurfaceBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8">
-            <StackPanel Margin="16">
-                <TextBlock Text="O CapParse captura uma região da sua tela e reconhece o texto dela, localmente."
-                           FontSize="13"
-                           Foreground="{DynamicResource TextPrimaryBrush}"
-                           TextWrapping="Wrap" />
-                <TextBlock x:Name="HowToCaptureText"
-                           Margin="0,12,0,0"
-                           FontSize="13"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           TextWrapping="Wrap" />
-                <TextBlock Margin="0,12,0,0"
-                           FontSize="13"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           TextWrapping="Wrap"
-                           Text="Depois de selecionar a região, você pode copiar o texto, copiar a imagem ou salvá-la em um arquivo." />
-
-                <!-- Optional, off by default and independent of the mode
-                     choice below: applied as soon as it is toggled, and the
-                     toggle always ends on what Windows really has. -->
-                <Grid Margin="0,16,0,0">
-                    <TextBlock Text="Iniciar com o Windows"
+            <Border Grid.Row="1"
+                    Margin="0,12,0,0"
+                    Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                <StackPanel Margin="16">
+                    <TextBlock Text="O CapParse captura uma região da sua tela e reconhece o texto dela, localmente."
                                FontSize="13"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               TextWrapping="Wrap" />
+                    <TextBlock x:Name="HowToCaptureText"
+                               Margin="0,12,0,0"
+                               FontSize="13"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Margin="0,12,0,0"
+                               FontSize="13"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextWrapping="Wrap"
+                               Text="Depois de selecionar a região, você pode copiar o texto, copiar a imagem ou salvá-la em um arquivo." />
+
+                    <!-- Optional, off by default and independent of the mode
+                         choice below: applied as soon as it is switched,
+                         and the switch always ends on what Windows really
+                         has. The switch writes its state. -->
+                    <Grid Margin="0,16,0,0">
+                        <TextBlock Text="Iniciar com o Windows"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   VerticalAlignment="Center" />
+                        <ToggleButton x:Name="StartWithWindowsToggle"
+                                      Style="{StaticResource SwitchStyle}"
+                                      AutomationProperties.Name="Iniciar com o Windows"
+                                      HorizontalAlignment="Right"
+                                      Checked="StartWithWindowsToggle_Toggled"
+                                      Unchecked="StartWithWindowsToggle_Toggled" />
+                    </Grid>
+                    <TextBlock Margin="0,4,0,0"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               TextWrapping="Wrap"
+                               Text="Abre o CapParse na bandeja quando você entra no Windows." />
+                    <TextBlock x:Name="StartWithWindowsMessage"
+                               Margin="0,4,0,0"
+                               FontSize="12"
+                               Foreground="{DynamicResource WarningBrush}"
+                               TextWrapping="Wrap"
+                               Visibility="Collapsed" />
+                </StackPanel>
+            </Border>
+
+            <!-- The mode choice: two real decisions, each with its own
+                 action next to its explanation (the explanations are text,
+                 not clickable cards). The presentation never creates a
+                 hotkey on its own: choosing the direct mode only flips the
+                 mode's flag. Closing the window keeps the mode in force,
+                 so a dismissed presentation never changes a setting and
+                 never blocks the normal use of the application. A choice
+                 that had to be applied does not close the window on the
+                 spot: the choice card is replaced by the outcome card
+                 below (same grid cell), so the user sees the real outcome
+                 — the tray balloon that reports the same fact is
+                 fire-and-forget and easy to miss. -->
+            <Border x:Name="ChoiceCard" Grid.Row="2"
+                    Margin="0,12,0,0"
+                    Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8">
+                <StackPanel Margin="16">
+                    <TextBlock Text="Como você quer usar o CapParse?"
+                               FontSize="14"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" />
+
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                            <TextBlock Text="Modo Tradicional"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock x:Name="TraditionalModeDescriptionText"
+                                       Margin="0,2,0,0"
+                                       FontSize="13"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       Text="Selecione uma região, veja o resultado e escolha copiar ou salvar. Recomendado para começar." />
+                        </StackPanel>
+                        <Button x:Name="TraditionalButton"
+                                Grid.Column="1"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Content="Começar"
+                                MinWidth="150"
+                                VerticalAlignment="Center"
+                                IsDefault="True"
+                                Click="TraditionalButton_Click" />
+                    </Grid>
+
+                    <Border Height="1"
+                            Margin="0,12"
+                            Background="{DynamicResource BorderBrush}" />
+
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                            <TextBlock Text="Modo Direto"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock x:Name="DirectModeDescriptionText"
+                                       Margin="0,2,0,0"
+                                       FontSize="13"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       TextWrapping="Wrap"
+                                       Text="Selecione uma região e a ação do atalho é executada na hora, sem a janela de resultado. Você define os atalhos em Configurações." />
+                        </StackPanel>
+                        <Button x:Name="DirectButton"
+                                Grid.Column="1"
+                                Content="Usar o Modo Direto"
+                                MinWidth="150"
+                                VerticalAlignment="Center"
+                                Click="DirectButton_Click" />
+                    </Grid>
+
+                    <TextBlock x:Name="DeferNoteText"
+                               Margin="0,14,0,0"
+                               FontSize="12"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               TextWrapping="Wrap"
+                               Text="Você pode mudar essa escolha depois, em Configurações." />
+                </StackPanel>
+            </Border>
+
+            <!-- The outcome of a mode that had to be applied (the direct
+                 mode, or the traditional mode over an active direct mode):
+                 shown in place of the choice card after it was applied or
+                 refused, with the text of what really happened. A direct
+                 mode with no shortcut that can start a capture offers
+                 "Configurar atalhos", which opens the settings at the
+                 direct mode's shortcuts — never a dead end. "Fechar" —
+                 like the window's close button — only closes the
+                 presentation. -->
+            <Border x:Name="DirectConfirmationCard" Grid.Row="2"
+                    Margin="0,12,0,0"
+                    Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    Visibility="Collapsed">
+                <StackPanel Margin="16">
+                    <TextBlock x:Name="DirectConfirmationMessage"
+                               FontSize="14"
                                FontWeight="SemiBold"
                                Foreground="{DynamicResource TextPrimaryBrush}"
-                               VerticalAlignment="Center" />
-                    <ToggleButton x:Name="StartWithWindowsToggle"
-                                  Style="{StaticResource ToggleSwitchStyle}"
-                                  Content="Ativar"
-                                  AutomationProperties.Name="Iniciar com o Windows"
-                                  HorizontalAlignment="Right"
-                                  VerticalAlignment="Center"
-                                  Checked="StartWithWindowsToggle_Toggled"
-                                  Unchecked="StartWithWindowsToggle_Toggled" />
-                </Grid>
-                <TextBlock Margin="0,4,0,0"
-                           FontSize="12"
-                           Foreground="{DynamicResource TextMutedBrush}"
-                           TextWrapping="Wrap"
-                           Text="Inicia automaticamente quando você entrar no Windows, sempre minimizado na bandeja." />
-                <TextBlock x:Name="StartWithWindowsMessage"
-                           Margin="0,4,0,0"
-                           FontSize="12"
-                           Foreground="{DynamicResource WarningBrush}"
-                           TextWrapping="Wrap"
-                           Visibility="Collapsed" />
-            </StackPanel>
-        </Border>
+                               TextWrapping="Wrap" />
 
-        <!-- The mode choice (V0.3, stage 5): the traditional flow, the
-             direct mode, or deferring the decision. The presentation never
-             creates a hotkey on its own: choosing the direct mode only
-             flips the mode's flag, and the shortcuts are configured in the
-             settings. "Agora não" — like closing the window — keeps the
-             traditional mode, so a dismissed presentation never changes a
-             setting and never blocks the normal use of the application.
-             Choosing the direct mode does not close the window on the
-             spot: the choice card is replaced by the confirmation card
-             below (same grid cell), so the user sees the real outcome
-             before the window closes — the tray balloon that reports the
-             same fact is fire-and-forget and easy to miss. -->
-        <Border x:Name="ChoiceCard" Grid.Row="2"
-                Margin="0,12,0,0"
-                Background="{DynamicResource SurfaceBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8">
-            <StackPanel Margin="16">
-                <TextBlock Text="Como você quer usar o CapParse?"
-                           FontSize="14"
-                           FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextPrimaryBrush}" />
-
-                <Border Margin="0,10,0,0"
-                        Background="{DynamicResource SurfaceSecondaryBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="6">
-                    <StackPanel Margin="12,8">
-                        <TextBlock Text="Modo Tradicional"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock x:Name="TraditionalModeDescriptionText"
-                                   Margin="0,4,0,0"
-                                   FontSize="13"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Text="Selecione uma região, veja o resultado e escolha copiar ou salvar. Recomendado para quem está começando." />
+                    <StackPanel Orientation="Horizontal"
+                                Margin="0,16,0,0"
+                                HorizontalAlignment="Left">
+                        <Button x:Name="ConfigureShortcutsButton"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Content="Configurar atalhos"
+                                MinWidth="150"
+                                Margin="0,0,8,0"
+                                Visibility="Collapsed"
+                                Click="ConfigureShortcutsButton_Click" />
+                        <Button x:Name="CloseButton"
+                                Style="{StaticResource AccentButtonStyle}"
+                                Content="Fechar"
+                                MinWidth="130"
+                                IsDefault="True"
+                                Click="CloseButton_Click" />
                     </StackPanel>
-                </Border>
-
-                <Border Margin="0,8,0,0"
-                        Background="{DynamicResource SurfaceSecondaryBrush}"
-                        BorderBrush="{DynamicResource BorderBrush}"
-                        BorderThickness="1"
-                        CornerRadius="6">
-                    <StackPanel Margin="12,8">
-                        <TextBlock Text="Modo Direto"
-                                   FontSize="13"
-                                   FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimaryBrush}" />
-                        <TextBlock x:Name="DirectModeDescriptionText"
-                                   Margin="0,4,0,0"
-                                   FontSize="13"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextWrapping="Wrap"
-                                   Text="Selecione uma região e a ação configurada é executada na hora, sem a janela de resultado. Os atalhos (copiar imagem, OCR + copiar texto, salvar imagem) são definidos por você em Configurações." />
-                    </StackPanel>
-                </Border>
-
-                <StackPanel Margin="0,12,0,0"
-                            Orientation="Horizontal"
-                            HorizontalAlignment="Left">
-                    <Button x:Name="TraditionalButton"
-                            Style="{StaticResource AccentButtonStyle}"
-                            Content="Modo Tradicional"
-                            MinWidth="130"
-                            IsDefault="True"
-                            Click="TraditionalButton_Click" />
-                    <Button x:Name="DirectButton"
-                            Content="Modo Direto"
-                            MinWidth="0"
-                            Padding="14,7"
-                            Margin="8,0,0,0"
-                            Click="DirectButton_Click" />
-                    <Button x:Name="DeferButton"
-                            Content="Agora não"
-                            MinWidth="0"
-                            Padding="14,7"
-                            Margin="8,0,0,0"
-                            Click="DeferButton_Click" />
                 </StackPanel>
-
-                <TextBlock x:Name="DeferNoteText"
-                           Margin="0,8,0,0"
-                           FontSize="12"
-                           Foreground="{DynamicResource TextMutedBrush}"
-                           TextWrapping="Wrap"
-                           Text="Agora não continua com o Modo Tradicional. Você pode mudar essa escolha em Configurações." />
-            </StackPanel>
-        </Border>
-
-        <!-- The outcome of a mode that had to be applied (the direct mode,
-             or the traditional mode over an active direct mode): shown in
-             place of the choice card after it was applied or refused, with the text
-             of what really happened (the tray balloon is a redundant,
-             best-effort signal). "Fechar" — like the window's close
-             button — only closes the presentation. -->
-        <Border x:Name="DirectConfirmationCard" Grid.Row="2"
-                Margin="0,12,0,0"
-                Background="{DynamicResource SurfaceBrush}"
-                BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="1"
-                CornerRadius="8"
-                Visibility="Collapsed">
-            <StackPanel Margin="16">
-                <TextBlock x:Name="DirectConfirmationMessage"
-                           FontSize="14"
-                           FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextPrimaryBrush}"
-                           TextWrapping="Wrap" />
-
-                <Button x:Name="CloseButton"
-                        Style="{StaticResource AccentButtonStyle}"
-                        Content="Fechar"
-                        MinWidth="130"
-                        IsDefault="True"
-                        Margin="0,16,0,0"
-                        HorizontalAlignment="Left"
-                        Click="CloseButton_Click" />
-            </StackPanel>
-        </Border>
+            </Border>
         </Grid>
     </ScrollViewer>
 </Window>

@@ -193,7 +193,7 @@
                      the save policy and its folder apply to the "save
                      image" action. Everything is a pending change until
                      the user saves. -->
-                <Border Style="{StaticResource CardStyle}">
+                <Border x:Name="DirectModeCard" Style="{StaticResource CardStyle}">
                     <StackPanel>
                         <Grid>
                             <TextBlock Text="Modo Direto"
@@ -248,7 +248,8 @@
                                                VerticalAlignment="Center"
                                                TextWrapping="Wrap" />
                                     <StackPanel Grid.Column="2" Orientation="Horizontal">
-                                        <Button Style="{StaticResource SmallButtonStyle}"
+                                        <Button x:Name="DirectCopyImageChangeButton"
+                                                Style="{StaticResource SmallButtonStyle}"
                                                 Content="Alterar"
                                                 AutomationProperties.Name="Alterar o atalho de copiar imagem"
                                                 Tag="2"

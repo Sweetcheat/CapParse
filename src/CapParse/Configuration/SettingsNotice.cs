@@ -82,14 +82,17 @@ public static class SettingsNotice
         };
     }
 
-    /// <summary>The outcome of choosing the direct mode in the first run.</summary>
+    /// <summary>
+    /// The outcome of choosing the direct mode in the first run. When the mode
+    /// is in force, the application completes it with how to capture now
+    /// (<see cref="FirstRunMode.WithDirectGuidance"/>).
+    /// </summary>
     public static string ForFirstRunDirectMode(SettingsApplyResult result) => result.Outcome switch
     {
         SettingsApplyOutcome.Applied =>
-            "Modo Direto ativado. Configure pelo menos um atalho em Configurações para começar a usar.",
+            "Modo Direto ativado.",
         SettingsApplyOutcome.SaveFailed =>
-            "Modo Direto ativado apenas nesta sessão: a escolha não pôde ser salva. " +
-            "Configure pelo menos um atalho em Configurações para começar a usar.",
+            "Modo Direto ativado apenas nesta sessão: a escolha não pôde ser salva.",
         SettingsApplyOutcome.Refused =>
             "O Modo Direto não foi ativado: o arquivo de configurações não pôde ser atualizado com segurança. " +
             "Ative-o nas Configurações.",
@@ -113,7 +116,7 @@ public static class SettingsNotice
 
     /// <summary>The first run's direct choice when the mode was already in force.</summary>
     public const string FirstRunDirectAlreadyActive =
-        "O Modo Direto já está ativo. Confira os atalhos em Configurações.";
+        "O Modo Direto já está ativo.";
 
     /// <summary>The outcome of choosing the traditional mode in the first run, over an active direct mode.</summary>
     public static string ForFirstRunTraditionalMode(SettingsApplyResult result) => result.Outcome switch

@@ -130,6 +130,34 @@ public class SettingsWindowLayoutTests
         });
 
     [Fact]
+    public void ShowDirectShortcuts_WaitsOnTheFirstShortcut_AndCancellingAppliesNothing()
+        => WithWindow(new AppSettings { DirectModeEnabled = true }, (window, edit, applied) =>
+        {
+            window.ShowDirectShortcuts();
+
+            Assert.Same(
+                Find<Button>(window, "DirectCopyImageChangeButton"),
+                FocusManager.GetFocusedElement(window));
+            Assert.Equal(Visibility.Visible, Find<FrameworkElement>(window, "DirectContent").Visibility);
+
+            // Opening at the shortcuts edits nothing; cancelling applies nothing.
+            Assert.True(edit.Pending.DirectModeEnabled);
+            Assert.Null(edit.Pending.DirectCopyImageHotkey);
+            Assert.True(window.CancelWithEscape(Key.Escape));
+            Assert.Equal(0, applied());
+        });
+
+    [Fact]
+    public void ShowDirectShortcuts_WithTheModeOffInTheWindow_WaitsOnTheSwitch()
+        => WithWindow(new AppSettings(), (window, edit, _) =>
+        {
+            window.ShowDirectShortcuts();
+
+            Assert.Same(Find<ToggleButton>(window, "DirectModeToggle"), FocusManager.GetFocusedElement(window));
+            Assert.False(edit.Pending.DirectModeEnabled);
+        });
+
+    [Fact]
     public void Options_EditOnlyThePendingChange()
         => WithWindow(new AppSettings { DirectModeEnabled = true }, (window, edit, applied) =>
         {

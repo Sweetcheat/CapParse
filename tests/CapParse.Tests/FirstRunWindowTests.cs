@@ -13,6 +13,11 @@ namespace CapParse.Tests;
 // window whose content is capped at the available desktop area by a
 // ScrollViewer, so the tests assert exactly those properties on the real
 // window (constructed, never shown) plus the pure height-cap function.
+//
+// Shares the WpfApp collection with the other classes that load compiled
+// XAML: WPF's resource package is not safe for concurrent loads from
+// several STA threads (InitializeComponent racing in PackagePart).
+[Collection("WpfApp")]
 public class FirstRunWindowTests
 {
     [Theory]
@@ -89,7 +94,6 @@ public class FirstRunWindowTests
 
     [Theory]
     [InlineData("TraditionalButton", FirstRunModeChoice.Traditional)]
-    [InlineData("DeferButton", FirstRunModeChoice.Deferred)]
     public void ChoiceButton_SetsTheChoice_AndClosesTheWindow(
         string buttonName,
         FirstRunModeChoice expected)
@@ -165,7 +169,6 @@ public class FirstRunWindowTests
 
     [Theory]
     [InlineData("TraditionalButton")]
-    [InlineData("DeferButton")]
     [InlineData(null)]
     public void OtherChoices_NeverApplyTheDirectMode(string? button)
     {
@@ -183,7 +186,7 @@ public class FirstRunWindowTests
     }
 
     [Theory]
-    [InlineData(SettingsTestDirectory.LegacyJson, null, SettingsApplyOutcome.Applied, "Modo Direto ativado. ")]
+    [InlineData(SettingsTestDirectory.LegacyJson, null, SettingsApplyOutcome.Applied, "Modo Direto ativado.")]
     [InlineData(SettingsTestDirectory.LegacyJson, "write", SettingsApplyOutcome.SaveFailed, "Modo Direto ativado apenas nesta sessão")]
     [InlineData(SettingsTestDirectory.LegacyJson, "lock", SettingsApplyOutcome.Refused, "O Modo Direto não foi ativado")]
     [InlineData(SettingsTestDirectory.LegacyJson, "reject", SettingsApplyOutcome.Rejected, "O Modo Direto não foi ativado. em uso")]
@@ -265,16 +268,18 @@ public class FirstRunWindowTests
     }
 
     [Theory]
-    [InlineData(false, "Agora não continua com o Modo Tradicional.")]
-    [InlineData(true, "Agora não mantém o Modo Direto, que já está ativo.")]
+    [InlineData(false, "Você pode mudar essa escolha depois, em Configurações.")]
+    [InlineData(true, "O Modo Direto já está ativo: fechar esta janela o mantém.")]
     public void DeferNote_DescribesTheModeThatIsKept(bool directModeActive, string start)
     {
+        // There is no "Agora não" button any more: closing the window is
+        // the deferred decision, and it applies nothing.
         RunOnStaThread(() =>
         {
             var window = new FirstRunWindow("x", directModeActive, _ => throw new InvalidOperationException("applied"));
 
             Assert.StartsWith(start, ((TextBlock)window.FindName("DeferNoteText")).Text);
-            Click(window, "DeferButton");
+            window.Close();
             Assert.Equal(FirstRunModeChoice.Deferred, window.Choice);
         });
     }

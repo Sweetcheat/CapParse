@@ -129,6 +129,7 @@ Menu (pt-BR):
 ```text
 Abrir CapParse
 Capturar
+(Configurar atalhos do Modo Direto… — only while the direct mode has no working shortcut)
 ────────────
 ✓ Iniciar com o Windows
 Configurações
@@ -146,7 +147,7 @@ Checked when Windows really starts this CapParse executable at sign-in (read fro
 
 ### Capturar
 
-Starts the same capture workflow as the global hotkey. While the **direct mode** is in effect the item is visually disabled and its entry point refuses to start a traditional capture (the direct mode's shortcuts are the only capture triggers then); in the traditional mode the item is enabled and works as before. The item's state follows the mode that is effectively in force — it updates when the settings are saved and when the open settings window's pending mode changes or is discarded, without a restart.
+Starts the same capture workflow as the global hotkey. While the **direct mode** is in effect the item is visually disabled and its entry point refuses to start a traditional capture (the direct mode's shortcuts are the only capture triggers then); in the traditional mode the item is enabled and works as before. A disabled item always says why, in its own text (beta.6 M-UX3): "Capturar — Modo Direto ativo: use os atalhos", "Capturar — Modo Direto ativo, sem atalhos", or, while an unsaved direct mode is in the open settings window, "Capturar — pausado enquanto o Modo Direto é editado"; the item's text is also how the menu shows that the direct mode is the mode in force. While the direct mode is in force with no shortcut that can start a capture (none configured, or none registered), the menu adds **Configurar atalhos do Modo Direto…** right below, which opens the settings at the direct mode's shortcuts. The item's state follows the mode that is effectively in force — it updates when the settings are saved and when the open settings window's pending mode changes or is discarded, without a restart.
 
 ### Configurações
 
@@ -586,19 +587,19 @@ The combinations are **not predefined**: the slots start unset, and the user rec
 
 # 23. First-Run Presentation
 
-**Status (M14): implemented; mode choice added in V0.3 (stage 5).** On the first run only, a short window ("Bem-vindo ao CapParse") is shown: what the application does, how to start a capture (the active hotkey and the tray menu) and the choice of how the user wants to use the application:
+**Status (M14): implemented; mode choice added in V0.3 (stage 5).** On the first run only, a short window ("Bem-vindo ao CapParse") is shown: what the application does, how to start a capture (the active hotkey and the tray menu) and the choice of how the user wants to use the application — two real decisions, each explained next to its own button (the explanations are text, not clickable cards):
 
-- **Modo Tradicional** — select a region, see the result and choose to copy or save manually. The recommended option for people starting out; it keeps the known CapParse behavior.
-- **Modo Direto** — select a region and the configured action runs right away, with no result window interaction. The shortcuts (copy image, OCR + copy text, save image) are defined by the user in the settings; the presentation never creates a combination on the user's behalf.
-- **Agora não** — defer the decision and keep the mode in force (the traditional mode on a new installation); the choice can be made later in the settings.
+- **Começar** (Modo Tradicional, the primary action, Enter) — select a region, see the result and choose to copy or save manually. The recommended option for people starting out; it keeps the known CapParse behavior.
+- **Usar o Modo Direto** — select a region and the configured action runs right away, with no result window interaction. The shortcuts (copy image, OCR + copy text, save image) are defined by the user in the settings; the presentation never creates a combination on the user's behalf.
+There is no third "Agora não" button (beta.6 M-UX3): on a new installation it did exactly what "Começar" does. Closing the window is the way to defer: it keeps the mode in force, and the note under the choices says that the choice can be changed later in the settings (or, over a file that already has the direct mode on, that closing keeps it).
 
-The presentation is skippable: closing the window without choosing (the close button) keeps the mode in force, so a dismissed presentation never changes a setting, never creates a hotkey and never blocks the normal use of the application. Choosing the direct mode does not close the window on the spot: the choice card is replaced in place by a short card with the outcome, shown only after the mode was applied or refused.
+The presentation is skippable: closing the window without choosing (the close button) keeps the mode in force, so a dismissed presentation never changes a setting, never creates a hotkey and never blocks the normal use of the application. Choosing the direct mode does not close the window on the spot: the choice card is replaced in place by a short card with the outcome, shown only after the mode was applied or refused. When the direct mode is in force, the outcome also says how to capture now: the active shortcuts ("Atalhos: {atalho} — {ação}"), or — with no shortcut that can start a capture — that one is still missing, with **Configurar atalhos** as the primary action next to **Fechar**: it closes the presentation and opens the settings at the direct mode's shortcuts (the focus waits on the first one). Nothing is applied until the user saves there, and cancelling keeps the direct mode without shortcuts — never silently: the main window's hint, the tray's "Capturar" text and its "Configurar atalhos do Modo Direto…" item keep pointing at the missing shortcut. A direct mode that already works is never sent to the setup again.
 
-The presentation also offers **Iniciar com o Windows** ("Inicia automaticamente quando você entrar no Windows, sempre minimizado na bandeja."), off by default and independent of the mode choice: it is applied as soon as it is toggled, and the toggle always ends on what Windows really has (a failure moves it back and says why).
+The presentation also offers **Iniciar com o Windows** as a switch that writes its state ("Ativado" / "Desativado"; "Abre o CapParse na bandeja quando você entra no Windows."), off by default and independent of the mode choice: it is applied as soon as it is switched, and the switch always ends on what Windows really has (a failure moves it back and says why).
 
 When Windows starts CapParse at sign-in, the application stays in the tray: no main window (not even minimized on the taskbar), no first-run presentation (it waits for the next manual launch) and no modal message over the sign-in (a startup warning is shown when the main window is first opened). A manual launch behaves as always.
 
-The presentation can appear over a settings file that already has the direct mode enabled (the presentation was never recorded as shown). Then the texts describe the direct mode in force (how to capture, and "Agora não mantém o Modo Direto, que já está ativo"), and **Modo Tradicional** turns the direct mode off through the same transaction, showing the outcome card (activated, activated only in this session, or not activated and why — the direct mode stays on). A choice that is already in force writes nothing: the traditional choice simply closes the window, the direct choice says the mode is already active.
+The presentation can appear over a settings file that already has the direct mode enabled (the presentation was never recorded as shown). Then the texts describe the direct mode in force (how to capture, and "O Modo Direto já está ativo: fechar esta janela o mantém"), and **Começar** (the traditional mode) turns the direct mode off through the same transaction, showing the outcome card (activated, activated only in this session, or not activated and why — the direct mode stays on). A choice that is already in force writes nothing: the traditional choice simply closes the window, the direct choice says the mode is already active (with how to capture, as above).
 
 The mode is applied through the existing settings transaction: choosing the direct mode flips the persisted `DirectModeEnabled` flag (with no direct hotkey configured, it registers nothing), and the user is then pointed at the settings to configure the direct shortcuts. The "first run" state is persisted in the settings file (`FirstRunPresented`); a missing or legacy file reads as first run, so the presentation is shown exactly once per installation and never again — an existing installation that already has settings never sees it repeatedly. A settings file that exists but is not usable is not a first run: the presentation is not shown and the file is not written. The direct mode is applied when it is chosen, before anything is announced: the card shows the real outcome (active, active only in this session, or not activated and why), and closing the window applies nothing. A failure to persist the flag is reported in the main window.
 
@@ -606,7 +607,7 @@ On the first run only, CapParse may show a short presentation:
 
 - what the application does;
 - how to start a capture (hotkey and tray);
-- the choice between the traditional mode and the direct mode (or deferring it).
+- the choice between the traditional mode and the direct mode (closing the window defers it).
 
 It must be:
 

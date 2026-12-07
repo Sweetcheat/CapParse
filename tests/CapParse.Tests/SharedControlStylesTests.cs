@@ -11,6 +11,10 @@ namespace CapParse.Tests;
 // Window.Resources: the dictionary must load from the compiled assembly,
 // carry every shared style, be merged by every window, and never be shadowed
 // by a second, window-local definition of the same resource.
+//
+// Shares the WpfApp collection: loading the compiled dictionary must not
+// race with the window tests in WPF's resource package.
+[Collection("WpfApp")]
 public class SharedControlStylesTests
 {
     private const string SharedSource = "/CapParse;component/Themes/Controls.xaml";
@@ -22,8 +26,7 @@ public class SharedControlStylesTests
 
     private static readonly string[] SharedKeys =
     {
-        "ButtonTemplate", "AccentButtonStyle", "ToggleButtonTemplate",
-        "ToggleSwitchStyle", "ListBoxItemTemplate", "PaneHeaderStyle",
+        "ButtonTemplate", "AccentButtonStyle", "ListBoxItemTemplate", "PaneHeaderStyle",
         "SwitchTemplate", "SwitchStyle", "OptionRadioTemplate", "OptionRadioStyle"
     };
 
@@ -47,9 +50,10 @@ public class SharedControlStylesTests
             }
 
             Assert.IsType<ControlTemplate>(dictionary["ButtonTemplate"]);
-            Assert.IsType<ControlTemplate>(dictionary["ToggleButtonTemplate"]);
+            Assert.IsType<ControlTemplate>(dictionary["SwitchTemplate"]);
             Assert.Equal(typeof(Button), ((Style)dictionary["AccentButtonStyle"]).TargetType);
-            Assert.Equal(typeof(ToggleButton), ((Style)dictionary["ToggleSwitchStyle"]).TargetType);
+            Assert.Equal(typeof(ToggleButton), ((Style)dictionary["SwitchStyle"]).TargetType);
+            Assert.False(dictionary.Contains("ToggleSwitchStyle"), "the old toggle style was replaced by SwitchStyle");
             Assert.Equal(typeof(Button), ((Style)dictionary[typeof(Button)]).TargetType);
             Assert.Equal(typeof(ListBoxItem), ((Style)dictionary[typeof(ListBoxItem)]).TargetType);
         });
