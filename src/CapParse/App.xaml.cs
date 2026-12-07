@@ -118,6 +118,11 @@ public partial class App : Application
     // released on the same thread in OnExit; the OS also reclaims the mutex
     // if the process terminates unexpectedly.
     private SingleInstanceGuard? _singleInstance;
+
+    // The running instance's side of the restore channel: a second launch
+    // signals it to present the main window. Created right after the mutex
+    // is acquired, released first on shutdown (see InstanceRestoreChannel).
+    private InstanceRestoreChannel.Listener? _restoreListener;
     // Starting → Running → ShuttingDown. Turns ShuttingDown when the
     // shutdown is requested, which WPF's own HasShutdownStarted does not
     // report until the dispatcher stops (see AppLifecycle).
@@ -333,25 +338,22 @@ public partial class App : Application
 
         // Single instance per user/session: acquire the guard on this (UI)
         // thread before any exclusive resource (window, tray, hotkey) is
-        // created. A second instance shows a message and shuts down without
-        // starting a functional instance; a second instance started by
-        // Windows leaves silently (nothing to tell the user at sign-in).
+        // created. A second launch never starts a functional instance: a
+        // manual one asks the running instance to present its main window
+        // and leaves; one started by Windows leaves silently (nothing to
+        // tell, nothing to show at sign-in).
         _singleInstance = new SingleInstanceGuard(InstanceName);
-        if (!_singleInstance.TryAcquire())
+        if (!_singleInstance.TryAcquire() && !ResolveSecondLaunch())
         {
             _lifecycle.BeginShutdown();
-            if (_launch.ShowWarningsNow)
-            {
-                MessageBox.Show(
-                    "Já existe uma instância do CapParse em execução.",
-                    "CapParse",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Information);
-            }
-
             Shutdown();
             return;
         }
+
+        // From here this process is the instance: it listens for later
+        // launches. Created right after the mutex, so a second launch finds
+        // it almost at once (and retries for a bounded time otherwise).
+        StartRestoreListener();
 
         // The Windows entry follows the preference read from the file: a
         // moved or replaced executable is registered again, an entry the
@@ -448,6 +450,104 @@ public partial class App : Application
             ShowHotkeyWarning: ShowStartupWarning,
             ShowFirstRun: ShowFirstRunPresentationIfDue));
         FrozenOverlaySession.Trace($"App: startup ended in phase {_lifecycle.Phase}");
+    }
+
+    /// <summary>
+    /// A launch that did not get the mutex at once. Returns true only when
+    /// the mutex became free in the meantime (the running instance had just
+    /// left) and this launch is the instance now. Otherwise this launch
+    /// leaves: a manual one has asked the running instance to present its
+    /// window — or, when it never answered within the bound, says that it
+    /// is already running; one started by Windows leaves silently, without
+    /// waiting and without presenting anything. Runs before any window,
+    /// tray or hotkey exists, so a launch that leaves created none of them.
+    /// </summary>
+    private bool ResolveSecondLaunch()
+    {
+        if (_launch.Automatic)
+        {
+            FrozenOverlaySession.Trace("App: second launch by Windows, leaving silently");
+            return false;
+        }
+
+        var channel = InstanceRestoreChannel.NameFor(InstanceName);
+        var outcome = InstanceHandoff.Resolve(
+            _singleInstance!.TryAcquire,
+            () => InstanceRestoreChannel.TrySignal(channel),
+            Thread.Sleep,
+            InstanceHandoff.Attempts,
+            InstanceHandoff.Delay);
+        FrozenOverlaySession.Trace($"App: second launch → {outcome}");
+
+        switch (outcome)
+        {
+            case SecondLaunchOutcome.BecamePrimary:
+                return true;
+
+            case SecondLaunchOutcome.NoAnswer:
+                MessageBox.Show(
+                    "Já existe uma instância do CapParse em execução.",
+                    "CapParse",
+                    MessageBoxButton.OK,
+                    MessageBoxImage.Information);
+                return false;
+
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>
+    /// Starts listening for later launches. A listener that cannot be
+    /// created costs only the restore: the instance works normally, and a
+    /// later launch falls back to the "already running" message.
+    /// </summary>
+    private void StartRestoreListener()
+    {
+        try
+        {
+            _restoreListener = InstanceRestoreChannel.Listen(
+                InstanceRestoreChannel.NameFor(InstanceName), OnRestoreRequested);
+        }
+        catch (Exception exception) when (exception is IOException
+                                              or UnauthorizedAccessException
+                                              or WaitHandleCannotBeOpenedException)
+        {
+            FrozenOverlaySession.Trace($"App: restore listener unavailable: {exception.Message}");
+        }
+    }
+
+    /// <summary>
+    /// A later launch asked to present the main window. Called on a
+    /// thread-pool thread: the request is handed to the UI thread, where it
+    /// goes through the same <see cref="RestoreMainWindow"/> as the tray —
+    /// and is dropped once the shutdown was requested, so a request that
+    /// raced "Sair" never shows a window of an application in teardown.
+    /// </summary>
+    private void OnRestoreRequested()
+    {
+        if (Dispatcher.HasShutdownStarted)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (IsShuttingDown)
+            {
+                return;
+            }
+
+            FrozenOverlaySession.Trace("App: restore requested by another launch");
+            RestoreMainWindow();
+        });
+    }
+
+    /// <summary>Stops listening for later launches (first step of every shutdown path).</summary>
+    private void StopRestoreListener()
+    {
+        _restoreListener?.Dispose();
+        _restoreListener = null;
     }
 
     /// <summary>
@@ -1560,12 +1660,13 @@ public partial class App : Application
             return;
         }
 
-        if (_mainWindow.WindowState == WindowState.Minimized)
+        var plan = WindowRestore.Plan(_mainWindow.WindowState, _mainWindow.IsVisible);
+        if (plan.Unminimize)
         {
             _mainWindow.WindowState = WindowState.Normal;
         }
 
-        if (!_mainWindow.IsVisible)
+        if (plan.Show)
         {
             _mainWindow.Show();
         }
@@ -1638,6 +1739,10 @@ public partial class App : Application
         }
 
         FrozenOverlaySession.Trace("App: shutdown requested (tray exit)");
+
+        // A later launch must find no listener from here on: it either gets
+        // the mutex once this process is gone, or says it is still running.
+        StopRestoreListener();
         DisposeTrayIcon();
 
         if (_traceBroadcastWindow is not null)
@@ -1686,6 +1791,11 @@ public partial class App : Application
         {
             FrozenOverlaySession.Trace("App: shutdown without the tray exit");
         }
+
+        // No later launch is answered by an application in teardown (the
+        // tray exit already did this; the listener is released before the
+        // mutex below).
+        StopRestoreListener();
 
         // Safety net, like the trace and toast windows below: the tray
         // icon never outlives the process.

@@ -139,7 +139,7 @@ Sair
 
 ### Abrir CapParse
 
-Restores the main window, like the double click — the discoverable way back when the application started minimized with Windows.
+Restores the main window, like the double click — the discoverable way back when the application started minimized with Windows. Opening CapParse again (the Start menu, a shortcut) while it runs does the same (beta.6 M-UX7): the running instance presents its main window — restored if minimized, shown if hidden in the tray, activated — and the second launch leaves without a message. Only when the running instance does not answer within about two seconds does the second launch say "Já existe uma instância do CapParse em execução."; a second launch by Windows at sign-in leaves silently.
 
 ### Iniciar com o Windows
 

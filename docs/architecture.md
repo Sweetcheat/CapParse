@@ -677,7 +677,7 @@ O V0.1 impede estados inválidos simples. Implementação atual:
 - **OCR:** `OcrRunState` é o estado explícito das execuções — `Idle`, `Processing`, `Succeeded`, `NoText`, `Failed` — com ids de execução: apenas a execução mais recente pode completar, falhar ou cancelar o estado, então um reconhecimento obsoleto jamais sobrescreve um mais novo nem deixa a interface presa em `Processing`. O OCR das ações diretas (V0.3) percorre o mesmo núcleo: uma execução direta atualiza estado e histórico exatamente como qualquer captura, e uma execução superseded/cancelada permanece silenciosa em ambos os modos.
 - **Ações diretas (V0.3):** a guarda `_captureInFlight` é compartilhada pelo fluxo tradicional e pelas ações diretas — nenhuma segunda captura (de qualquer espécie) inicia enquanto uma está em andamento; o feedback das ações diretas usa o toast próprio do aplicativo (§73 de `development.md`; nunca uma janela modal), e uma notificação que não pode ser exibida (ex.: encerramento) é descartada, nunca falha.
 - **Histórico:** `OcrHistory` guarda, em memória e por sessão, os resultados reconhecidos (mais recente primeiro, com limite de entradas); apenas execuções que completam validamente gravam entrada.
-- **Ciclo de vida:** `AppLifecycle` (`Starting → Running → ShuttingDown`). `ShuttingDown` é final e marcado no **pedido** de encerramento (item "Sair", falha do mutex, ou `OnExit` quando o encerramento veio de outro caminho), porque `Dispatcher.HasShutdownStarted` só fica verdadeiro depois de `OnExit`. A partir daí nenhuma etapa registra atalhos, inicia captura, abre janela ou mostra mensagem. O fim do startup é `StartupSequence`: registrar (sem UI) → publicar os atalhos → no máximo um aviso modal → parar se o encerramento foi pedido durante o aviso → primeira execução → `Running`. Ordem completa: leitura das settings (construtor) → `LaunchPlan` → mutex → reconciliação da entrada de inicialização do Windows (§29.1) → `OnExplicitShutdown` → tema → runner → `MainWindow` (mostrada só em lançamento manual) → bandeja → `StartupSequence`.
+- **Ciclo de vida:** `AppLifecycle` (`Starting → Running → ShuttingDown`). `ShuttingDown` é final e marcado no **pedido** de encerramento (item "Sair", falha do mutex, ou `OnExit` quando o encerramento veio de outro caminho), porque `Dispatcher.HasShutdownStarted` só fica verdadeiro depois de `OnExit`. A partir daí nenhuma etapa registra atalhos, inicia captura, abre janela ou mostra mensagem. O fim do startup é `StartupSequence`: registrar (sem UI) → publicar os atalhos → no máximo um aviso modal → parar se o encerramento foi pedido durante o aviso → primeira execução → `Running`. Ordem completa: leitura das settings (construtor) → `LaunchPlan` → mutex (ou a decisão da segunda execução, §29.2) → canal de restauração → reconciliação da entrada de inicialização do Windows (§29.1) → `OnExplicitShutdown` → tema → runner → `MainWindow` (mostrada só em lançamento manual) → bandeja → `StartupSequence`.
 
 Não criar uma máquina de estados complexa.
 
@@ -837,6 +837,16 @@ A janela de configurações é **transacional** (V0.3): os controles editam apen
 - **Escolhas diretas** (bandeja, primeira execução): `StartWithWindows.Choose` — pela transação quando a preferência muda (gravação automática), só a entrada quando a preferência já diz o mesmo; o resultado traz o estado real.
 - **Lançamento pelo Windows:** `LaunchPlan` reconhece `--autostart`: sem `MainWindow.Show()`, sem primeira execução (não é marcada como mostrada), sem modal (o aviso de atalho espera a janela principal; uma segunda instância sai em silêncio). Bandeja, atalhos e configurações iniciam como num lançamento manual.
 - **Debug isolado:** `StartupRegistryFactory` — Release usa o `Run` real; Debug com perfil isolado usa `IsolatedStartupRegistry` (arquivo `startup-registry.txt` no perfil); Debug sem perfil isolado não tem lista (`Unavailable`), então uma cópia de desenvolvimento nunca é registrada no Windows. Testes usam um `Run` falso em memória; nenhum teste abre o Registro.
+
+## 29.2 Instância única e restauração
+
+- **Exclusão:** o mutex `CapParse.SingleInstance.v1` (sem `Global\`, por sessão; `SingleInstanceGuard`) continua sendo o único árbitro de qual processo é a instância. É adquirido na thread da UI, no início do `OnStartup`, antes de qualquer janela, bandeja ou atalho; em Debug isolado o nome ganha o sufixo do perfil.
+- **Canal de restauração** (beta.6, M-UX7): um evento nomeado auto-reset ao lado do mutex (`<nome do mutex>.Restore`, `Platform/InstanceRestoreChannel`). A instância o cria logo após adquirir o mutex e espera nele pelo pool de threads (`RegisterWaitForSingleObject`, sem thread dedicada). O protocolo é o próprio sinal — um evento não carrega dados, então nada além de "apresentar a janela" pode ser pedido —, e o namespace da sessão (sem `Global\`, como o mutex) o restringe à sessão do usuário. Sinais que chegam antes de um ser tratado se fundem em um (apresentar a janela é idempotente).
+- **Segunda execução manual:** não obteve o mutex → `InstanceHandoff.Resolve`, até 20 tentativas com 100 ms entre elas (≈ 2 s no máximo, nunca indefinido): cada tentativa tenta de novo o mutex (a instância pode estar saindo — então este lançamento vira a instância e inicia normalmente) e depois sinaliza o canal (a instância pode estar iniciando, ainda sem o ouvinte). Sinalizou → sai sem mensagem; sem resposta no limite → "Já existe uma instância do CapParse em execução." e sai. Tudo isso antes de qualquer janela, bandeja, atalho ou gravação: um lançamento que sai não criou nenhum deles e não registrou atalho.
+- **Segunda execução pelo Windows** (`--autostart`): sai em silêncio, sem esperar e sem pedir a janela.
+- **Na instância:** o pedido chega numa thread do pool e é entregue à thread da UI (`Dispatcher.BeginInvoke`), onde passa pelo mesmo `RestoreMainWindow` da bandeja (desfaz a minimização, mostra a janela oculta, ativa; decisão pura em `UI/WindowRestore`). Depois do pedido de encerramento o pedido é descartado.
+- **Encerramento:** o ouvinte é liberado primeiro — no "Sair" (`ExitApplication`, logo após `BeginShutdown`) e no `OnExit`, antes do mutex —; `Dispose` impede novos callbacks e espera, com limite, o que estiver em andamento. Uma execução posterior não encontra ouvinte: obtém o mutex quando o processo acaba, ou informa que ainda há uma instância.
+- **Limite:** o canal não confirma que a janela apareceu; a segunda execução só sabe que o ouvinte da instância existia e foi sinalizado.
 
 ---
 
@@ -1221,7 +1231,9 @@ src/CapParse/
 │   │                          configurada; Re-register libera a anterior)
 │   ├── MonitorDiscovery.cs    EnumDisplayMonitors + DPI + GetEffectiveDpiForSelection
 │   ├── StartupRegistry.cs     IStartupRegistry: Run (HKCU) real; arquivo do perfil isolado (só Debug)
-│   └── SingleInstanceGuard.cs mutex de instância única (CapParse.SingleInstance.v1)
+│   ├── SingleInstanceGuard.cs mutex de instância única (CapParse.SingleInstance.v1)
+│   ├── InstanceRestoreChannel.cs evento nomeado: segunda execução pede a janela (§29.2)
+│   └── InstanceHandoff.cs     decisão limitada da segunda execução (§29.2)
 ├── Configuration/
 │   ├── HotkeySetting.cs       valor persistido (modificadores + tecla virtual),
 │   │                          validação e exibição
