@@ -10,238 +10,53 @@
         Background="{DynamicResource BackgroundBrush}">
 
     <!--
-        Window-scoped styles (V0.2, phase 3): the same approach as
-        MainWindow (phase 2) — a Modern Fluent look built only on the
-        shared semantic tokens (Dynamic Resource), so every element
-        re-skins when the theme dictionary is swapped. Scoped to this
-        window on purpose: FirstRunWindow keeps its current look.
+        Window-scoped styles: the shared control styles (buttons, the
+        toggle, the list item, the pane header) come from
+        Themes/Controls.xaml; only the styles that are this window's own
+        stay here. Everything is built on the semantic theme tokens
+        (DynamicResource), so every element re-skins when the theme
+        dictionary is swapped.
     -->
     <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="/CapParse;component/Themes/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
 
-        <!-- Shared button template: rounded chrome, a hover/pressed
-             overlay (low-alpha, so it works on both the neutral surface
-             and the accent fill) and an outer focus ring. The dotted
-             WPF focus visual is replaced by the ring. -->
-        <ControlTemplate x:Key="ButtonTemplate" TargetType="Button">
-            <Grid>
-                <Border x:Name="FocusRing"
-                        CornerRadius="10"
-                        Margin="2"
-                        BorderThickness="2"
-                        BorderBrush="{DynamicResource FocusBorderBrush}"
-                        Opacity="0" />
-                <Border x:Name="Chrome"
-                        CornerRadius="6"
-                        Background="{TemplateBinding Background}"
-                        BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}">
-                    <Grid>
-                        <ContentPresenter HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"
-                                          Margin="{TemplateBinding Padding}" />
-                        <Border x:Name="Overlay"
-                                CornerRadius="6"
-                                Background="Transparent"
-                                IsHitTestVisible="False" />
-                    </Grid>
-                </Border>
-            </Grid>
-            <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter TargetName="Overlay" Property="Background"
-                            Value="{DynamicResource SubtleOverlayBrush}" />
-                </Trigger>
-                <Trigger Property="IsPressed" Value="True">
-                    <Setter TargetName="Overlay" Property="Background"
-                            Value="{DynamicResource SubtlePressedBrush}" />
-                </Trigger>
-                <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                    <Setter TargetName="FocusRing" Property="Opacity" Value="1" />
-                </Trigger>
-                <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Opacity" Value="0.45" />
-                </Trigger>
-            </ControlTemplate.Triggers>
-        </ControlTemplate>
+            <!-- Slim, borderless list: items are the visual unit. Kept
+                 in this window (the item style is shared): these lists
+                 never scroll on their own — the window's ScrollViewer
+                 does — while the main window's history list scrolls. -->
+            <ControlTemplate x:Key="ListBoxTemplate" TargetType="ListBox">
+                <ScrollViewer x:Name="PART_ItemsHost"
+                              Focusable="False"
+                              Padding="4"
+                              Background="Transparent"
+                              HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Disabled">
+                    <ItemsPresenter />
+                </ScrollViewer>
+            </ControlTemplate>
 
-        <!-- The same shape as the button template, for the direct mode's
-             toggle: a ControlTemplate's TargetType must match the type of
-             the control it is applied to, and a ToggleButton is not a
-             Button (the other way around is), so the toggle needs its own
-             copy of the template. Pointing the toggle at the Button-typed
-             template makes WPF throw when the window is shown (the first
-             layout pass is when the template is instantiated). -->
-        <ControlTemplate x:Key="ToggleButtonTemplate" TargetType="ToggleButton">
-            <Grid>
-                <Border x:Name="FocusRing"
-                        CornerRadius="10"
-                        Margin="2"
-                        BorderThickness="2"
-                        BorderBrush="{DynamicResource FocusBorderBrush}"
-                        Opacity="0" />
-                <Border x:Name="Chrome"
-                        CornerRadius="6"
-                        Background="{TemplateBinding Background}"
-                        BorderBrush="{TemplateBinding BorderBrush}"
-                        BorderThickness="{TemplateBinding BorderThickness}">
-                    <Grid>
-                        <ContentPresenter HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"
-                                          Margin="{TemplateBinding Padding}" />
-                        <Border x:Name="Overlay"
-                                CornerRadius="6"
-                                Background="Transparent"
-                                IsHitTestVisible="False" />
-                    </Grid>
-                </Border>
-            </Grid>
-            <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter TargetName="Overlay" Property="Background"
-                            Value="{DynamicResource SubtleOverlayBrush}" />
-                </Trigger>
-                <Trigger Property="IsPressed" Value="True">
-                    <Setter TargetName="Overlay" Property="Background"
-                            Value="{DynamicResource SubtlePressedBrush}" />
-                </Trigger>
-                <Trigger Property="IsKeyboardFocusWithin" Value="True">
-                    <Setter TargetName="FocusRing" Property="Opacity" Value="1" />
-                </Trigger>
-                <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Opacity" Value="0.45" />
-                </Trigger>
-            </ControlTemplate.Triggers>
-        </ControlTemplate>
+            <Style TargetType="ListBox">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="Template" Value="{StaticResource ListBoxTemplate}" />
+            </Style>
 
-        <!-- Neutral (secondary) button. -->
-        <Style TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource SurfaceSecondaryBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="14,7" />
-            <Setter Property="MinWidth" Value="120" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Template" Value="{StaticResource ButtonTemplate}" />
-        </Style>
-
-        <!-- Accent (primary) button: same shape and states, accent fill. -->
-        <Style x:Key="AccentButtonStyle" TargetType="Button"
-               BasedOn="{StaticResource {x:Type Button}}">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
-            <Setter Property="BorderThickness" Value="0" />
-        </Style>
-
-        <!-- The "direct mode" toggle: the button shape, with the accent
-             fill while checked (the same states as the buttons). The
-             template is the ToggleButton-typed one (a Button-typed
-             template cannot be applied to a ToggleButton). -->
-        <Style x:Key="ToggleSwitchStyle" TargetType="ToggleButton">
-            <Setter Property="Background" Value="{DynamicResource SurfaceSecondaryBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="14,7" />
-            <Setter Property="MinWidth" Value="110" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Template" Value="{StaticResource ToggleButtonTemplate}" />
-            <Style.Triggers>
-                <Trigger Property="IsChecked" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-                    <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
-                    <Setter Property="BorderThickness" Value="0" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
-
-        <!-- Slim, borderless list: items are the visual unit. -->
-        <ControlTemplate x:Key="ListBoxTemplate" TargetType="ListBox">
-            <ScrollViewer x:Name="PART_ItemsHost"
-                          Focusable="False"
-                          Padding="4"
-                          Background="Transparent"
-                          HorizontalScrollBarVisibility="Disabled"
-                          VerticalScrollBarVisibility="Disabled">
-                <ItemsPresenter />
-            </ScrollViewer>
-        </ControlTemplate>
-
-        <Style TargetType="ListBox">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="Template" Value="{StaticResource ListBoxTemplate}" />
-        </Style>
-
-        <!-- List item: hover overlay, accent-tinted selection, focus
-             ring; disabled dims the item. -->
-        <ControlTemplate x:Key="ListBoxItemTemplate" TargetType="ListBoxItem">
-            <Grid>
-                <Border x:Name="FocusRing"
-                        CornerRadius="7"
-                        Margin="1"
-                        BorderThickness="2"
-                        BorderBrush="{DynamicResource FocusBorderBrush}"
-                        Opacity="0" />
-                <Border x:Name="ItemBackground"
-                        CornerRadius="6"
-                        Background="Transparent"
-                        Padding="{TemplateBinding Padding}">
-                    <ContentPresenter VerticalAlignment="Center" />
-                </Border>
-            </Grid>
-            <ControlTemplate.Triggers>
-                <Trigger Property="IsMouseOver" Value="True">
-                    <Setter TargetName="ItemBackground" Property="Background"
-                            Value="{DynamicResource SubtleOverlayBrush}" />
-                </Trigger>
-                <Trigger Property="IsSelected" Value="True">
-                    <Setter TargetName="ItemBackground" Property="Background"
-                            Value="{DynamicResource AccentSubtleBrush}" />
-                </Trigger>
-                <Trigger Property="IsKeyboardFocused" Value="True">
-                    <Setter TargetName="FocusRing" Property="Opacity" Value="1" />
-                </Trigger>
-                <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Opacity" Value="0.5" />
-                </Trigger>
-            </ControlTemplate.Triggers>
-        </ControlTemplate>
-
-        <Style TargetType="ListBoxItem">
-            <Setter Property="Padding" Value="10,8" />
-            <Setter Property="Margin" Value="0,1" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Template" Value="{StaticResource ListBoxItemTemplate}" />
-        </Style>
-
-        <!-- The folder display of the automatic save policy. -->
-        <Style x:Key="FolderTextBoxStyle" TargetType="TextBox">
-            <Setter Property="Background" Value="{DynamicResource SurfaceSecondaryBrush}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="Padding" Value="8,5" />
-            <Setter Property="FontSize" Value="13" />
-            <Setter Property="IsReadOnly" Value="True" />
-        </Style>
-
-        <!-- Section header inside a pane. -->
-        <Style x:Key="PaneHeaderStyle" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
-        </Style>
+            <!-- The folder display of the automatic save policy. -->
+            <Style x:Key="FolderTextBoxStyle" TargetType="TextBox">
+                <Setter Property="Background" Value="{DynamicResource SurfaceSecondaryBrush}" />
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+                <Setter Property="BorderThickness" Value="1" />
+                <Setter Property="Padding" Value="8,5" />
+                <Setter Property="FontSize" Value="13" />
+                <Setter Property="IsReadOnly" Value="True" />
+            </Style>
+        </ResourceDictionary>
     </Window.Resources>
 
     <!--

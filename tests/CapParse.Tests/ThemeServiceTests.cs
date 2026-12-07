@@ -156,6 +156,15 @@ public class ThemeServiceTests
             ReadWindowXaml("MainWindow.xaml"));
     }
 
+    [Fact]
+    public void SharedControlStyles_OnlyUseTokensThatExistInBothThemes()
+    {
+        // The styles the three windows share live in Themes/Controls.xaml
+        // (beta.6 M-UX0), so their tokens are checked there.
+        AssertWindowUsesSharedTokens("Themes/Controls.xaml",
+            ReadWindowXaml(Path.Combine("Themes", "Controls.xaml")));
+    }
+
     // Every DynamicResource reference a window makes must be a shared
     // semantic token, so the window re-skins when the theme dictionary is
     // swapped: the key must exist in both dictionaries.
