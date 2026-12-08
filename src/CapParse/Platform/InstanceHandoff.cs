@@ -34,7 +34,8 @@ public static class InstanceHandoff
         Func<bool> trySignal,
         Action<TimeSpan> wait,
         int attempts,
-        TimeSpan delay)
+        TimeSpan delay,
+        Action? beforeSignal = null)
     {
         ArgumentNullException.ThrowIfNull(tryAcquire);
         ArgumentNullException.ThrowIfNull(trySignal);
@@ -47,6 +48,12 @@ public static class InstanceHandoff
             {
                 return SecondLaunchOutcome.BecamePrimary;
             }
+
+            // Right before each signal, never on the way to becoming the
+            // instance: the running instance acts on the signal at once (the
+            // foreground grant must already be in place). Its result never
+            // changes the decision.
+            beforeSignal?.Invoke();
 
             if (trySignal())
             {

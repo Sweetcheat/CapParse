@@ -476,7 +476,12 @@ public partial class App : Application
             () => InstanceRestoreChannel.TrySignal(channel),
             Thread.Sleep,
             InstanceHandoff.Attempts,
-            InstanceHandoff.Delay);
+            InstanceHandoff.Delay,
+            // This launch, started by the user, can usually set the
+            // foreground; the running instance cannot. Passing the right on
+            // lets its Activate() bring an already visible window to the
+            // front (see ForegroundHandoff). A refused grant changes nothing.
+            GrantForegroundToRunningInstance);
         FrozenOverlaySession.Trace($"App: second launch → {outcome}");
 
         switch (outcome)
@@ -494,6 +499,27 @@ public partial class App : Application
 
             default:
                 return false;
+        }
+    }
+
+    private static void GrantForegroundToRunningInstance()
+    {
+        // Only the exception's type is recorded: its message could carry
+        // process names or paths.
+        var outcome = ForegroundHandoff.GrantToRunningInstance(exception =>
+            FrozenOverlaySession.Trace($"App: foreground grant failed unexpectedly ({exception.GetType().FullName})"));
+
+        var label = outcome switch
+        {
+            ForegroundGrantOutcome.Granted => "granted",
+            ForegroundGrantOutcome.Denied => "denied",
+            ForegroundGrantOutcome.NoUniqueInstance => "no unique instance",
+            _ => null
+        };
+
+        if (label is not null)
+        {
+            FrozenOverlaySession.Trace($"App: foreground grant {label}");
         }
     }
 
