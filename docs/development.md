@@ -3310,7 +3310,7 @@ Os demais débitos de §83.5 seguem a sequência e as decisões pendentes já re
 
 # 84. beta.7 / M-REL1 — retry de captura preserva a ação e o modo (R4 + A1)
 
-Implementação revisada e aprovada pelo usuário em 2026-12-08, **ainda não commitada**. Trata R4 (§79, `CLAUDE.md` §11) e A1 (§83.3). R5, A2, A3 e a reentrância durante o diálogo (S6, abaixo) ficaram fora do escopo e não mudaram.
+Implementação revisada e aprovada pelo usuário em 2026-12-08, commitada em `fd585b4` (`fix: keep the direct action and mode guard on capture retry`) e documentada em `2ec95ac`, ambos publicados em `origin/main`. (O texto original desta seção, escrito antes do commit, dizia "ainda não commitada".) Trata R4 (§79, `CLAUDE.md` §11) e A1 (§83.3). R5, A2, A3 e a reentrância durante o diálogo (S6, abaixo) ficaram fora do escopo e não mudaram.
 
 ## 84.1 Causa raiz
 
@@ -3417,3 +3417,65 @@ Nenhum destes cenários foi executado:
 - restauração com a janela oculta, minimizada e com o aviso de atalho do startup aberto;
 - repetição no Modo Tradicional e no Modo Direto;
 - foco efetivo da janela restaurada e registro "restore requested by another launch" no `CAPPARSE_TRACE`.
+
+---
+
+# 86. beta.7 / M-REL3 — foco da janela restaurada por uma segunda execução
+
+Implementado, revisado e **commitado localmente** em `f8a6a93849aaf4092a8f4ea342406f168bb61aab` (`fix: let the running instance take the foreground on a second launch`, pai `2431d0a`). No momento deste registro, **sem push**: `main` está um commit à frente de `origin/main`. Sem tag, sem release, versão inalterada (`0.1.0-beta.5`). Trata a observação 1 de §85.5.
+
+## 86.1 Problema
+
+O caminho de restauração (§85.2) termina em `RestoreMainWindow`: desfaz a minimização e/ou mostra a janela e chama `Window.Activate()`, cujo retorno é ignorado. Pela documentação da Microsoft, `Activate()` segue as regras do `SetForegroundWindow`: um processo só define a janela em primeiro plano se, entre outras condições, for o processo em primeiro plano, tiver sido iniciado por ele ou tiver recebido o último evento de entrada. Quando a ativação é negada, o Windows pisca o botão na barra de tarefas.
+
+Matriz observada manualmente pelo usuário **antes** da correção. A segunda execução foi iniciada por `Start-Process` no PowerShell e por atalho `.lnk` no Explorer. Os três primeiros comportamentos foram reproduzidos nos dois modos (Tradicional e Direto), com resultados idênticos; para o `--autostart`, o relato confirma que a janela aparece e ganha foco, sem detalhar o modo e a forma de lançamento usados.
+
+| Estado da primeira instância | Resultado |
+|---|---|
+| `MainWindow` visível atrás de outro app | só pisca na barra de tarefas, sem foco |
+| minimizada | restaura e ganha foco |
+| oculta na bandeja | reabre e ganha foco |
+| `--autostart`, janela nunca mostrada | abre e ganha foco |
+
+O defeito ficou restrito à janela já visível em segundo plano. Por que restaurar ou mostrar ganha foco e só o `Activate()` não ganha não é explicado pela documentação; a correção não depende disso.
+
+## 86.2 Diagnóstico
+
+- Quem tem direito de foreground é a segunda execução (iniciada pelo usuário). Ela saía sem repassá-lo, e a instância, em segundo plano, não cumpre as regras sozinha.
+- O mecanismo documentado para repassar o direito é `AllowSetForegroundWindow(pid)`, chamado por um processo que já pode definir o foreground. A permissão é perdida na próxima entrada do usuário não dirigida ao processo autorizado, ou quando outro processo chama `AllowSetForegroundWindow`. A documentação não diz se ela sobrevive à saída de quem concedeu. A validação manual (§86.6) foi favorável, mas não distingue se a ativação ocorreu antes ou depois da saída da segunda execução; a sobrevivência da permissão à saída continua sem confirmação.
+
+## 86.3 Correção
+
+- **`Platform/ForegroundHandoff.cs`** (novo):
+  - `SelectRunningInstance` (pura): devolve o PID somente quando há **exatamente um** processo que não é o próprio e está na mesma sessão. Uma segunda concessão revogaria a primeira, e perfis isolados do Debug (outro nome de mutex) podem coexistir; com ambiguidade, nada é concedido.
+  - `Grant` (pura): sem PID, não pergunta nada ao Windows; com PID, `Granted` ou `Denied`.
+  - `GrantSafely`: executa a concessão sem nunca lançar; uma exceção inesperada vai para o callback de registro e devolve `null`, que não é nenhum dos três resultados.
+  - `GrantToRunningInstance`: enumera `Process.GetProcessesByName(nome do próprio executável)`, descarta cada `Process` e chama `AllowSetForegroundWindow` (`user32.dll`). `InvalidOperationException` ou `Win32Exception` ao enumerar ou ler a sessão → `NoUniqueInstance`.
+- **`Platform/InstanceHandoff.cs`**: `Resolve` ganhou o parâmetro opcional `Action? beforeSignal = null`, chamado imediatamente antes de cada `trySignal()`. Não há concessão na tentativa em que o mutex é obtido (`BecamePrimary`); tentativas anteriores, que sinalizaram sem resposta, já podem ter concedido. A decisão não muda.
+- **`App.xaml.cs`**: `ResolveSecondLaunch` passa `GrantForegroundToRunningInstance`, que registra no `CAPPARSE_TRACE` existente `App: foreground grant granted | denied | no unique instance` ou `App: foreground grant failed unexpectedly (<tipo da exceção>)` (só o tipo, porque a mensagem poderia conter nomes de processo ou caminhos). A segunda execução automática sai antes e não concede nada.
+- Sem alteração: `RestoreMainWindow`, `OnRestoreRequested`, o protocolo do canal, o mutex, captura, overlays, modos, retry, settings e autostart.
+- Não usados, por contornarem as regras do Windows: `ASFW_ANY`, `AttachThreadInput`, `SetForegroundWindow` direto, `SendInput`/`keybd_event`, alternância de `Topmost`.
+
+## 86.4 Fallback
+
+Toda falha leva ao comportamento anterior (o botão pisca): segunda execução sem direito de foreground (`denied`), ausência ou ambiguidade de candidatos (`no unique instance`), exceção inesperada (registrada e tratada como sem concessão), permissão revogada antes do `Activate()`. Nenhum desses casos impede o sinal de restauração.
+
+## 86.5 Testes automatizados
+
+- `tests/CapParse.Tests/ForegroundHandoffTests.cs`, 25 casos: seleção do PID, exclusão do próprio processo, filtro de sessão, lista vazia, ambiguidade; concessão aceita, recusada e sem instância; `GrantSafely` com os três resultados normais e com exceção inesperada; ordem concessão → registro → sinal por tentativa; nenhuma concessão no caminho `BecamePrimary`; resultado de `Resolve` igual com e sem concessão, e com concessão que falha.
+- Resultados (antes do commit): **1131/1131 Debug** e **1113/1113 Release** (+25 sobre §84.5). Único aviso: o xUnit2020 preexistente em `OcrCollectionGeneratorTests.cs:80`.
+- O build Release normal falhou porque `bin\Release\CapParse.exe` estava em execução; os testes Release foram compilados e executados em `tests/CapParse.Tests/bin/ReleaseAlt/net8.0-windows` (ignorado pelo Git). Uma execução intermediária com `--no-build` rodou binários antigos e foi descartada. Outra, compilada numa pasta temporária fora do repositório, teve 80 falhas de ambiente (os testes não encontraram `src/` nem `TestData`, que localizam subindo a partir da pasta de saída) e também foi descartada. Nenhuma das duas conta como execução válida da suíte.
+- Classes excluídas, por registrarem hotkeys globais reais: `GlobalHotkeyTests`, `GlobalHotkeyStaleMessageTests` e `HotkeyRecordingTests`.
+- Os testes cobrem só as partes puras. O `AllowSetForegroundWindow` real e a enumeração de processos não são exercitados, e nenhum teste depende do foco real do desktop.
+
+## 86.6 Validação manual
+
+Relato do usuário, em 2026-12-08, depois da correção: **todos os cenários testados apresentaram o comportamento esperado.** A lista exata de cenários, formas de lançamento e build usados nessa rodada não foi registrada aqui, nem as linhas de trace observadas. O agente não executou o aplicativo.
+
+## 86.7 Limitações
+
+- A Microsoft avisa que a ativação pode ser negada mesmo cumprindo as regras; nenhuma solução legítima garante o foco em todos os casos.
+- A permissão pode ser revogada por uma entrada do usuário, ou por outro processo, entre a concessão e o `Activate()`.
+- Com mais de um `CapParse.exe` na sessão, não há concessão.
+- A enumeração de processos roda a cada tentativa de sinal (no máximo 20, no caso sem resposta), e cada uma grava uma linha no trace quando ele está ativo.
+- A restauração durante uma captura (§85.5, item 2) continua fora do escopo e sem alteração.
