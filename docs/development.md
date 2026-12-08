@@ -3305,3 +3305,63 @@ Prioridades levantadas na revisão consolidada. Nenhuma foi aprovada como missã
 3. **A3 — coerência entre imagem e texto.** Investigar como manter sincronizado o que a janela principal apresenta depois de uma ação do Modo Direto.
 
 Os demais débitos de §83.5 seguem a sequência e as decisões pendentes já registradas no `CLAUDE.md` §11–§12.
+
+---
+
+# 84. beta.7 / M-REL1 — retry de captura preserva a ação e o modo (R4 + A1)
+
+Implementação revisada e aprovada pelo usuário em 2026-12-08, **ainda não commitada**. Trata R4 (§79, `CLAUDE.md` §11) e A1 (§83.3). R5, A2, A3 e a reentrância durante o diálogo (S6, abaixo) ficaram fora do escopo e não mudaram.
+
+## 84.1 Causa raiz
+
+O `catch` de `App.StartCapture` chamava `StartCapture()` sem argumento quando o usuário confirmava o diálogo "Não foi possível capturar a tela". O parâmetro opcional `DirectAction action = DirectAction.None` é a única representação da ação, e `None` significa "tradicional". Por isso, um retry do Modo Direto virava captura tradicional (R4). Com um crop, `CaptureCompletionPolicy` escolhia `ShowTraditionalResult`: toast "Captura pronta" e `RestoreMainWindow()`, ou seja, o Modo Direto apresentava a janela principal (A1). A política estava correta para a entrada que recebia. O retry também ignorava a guarda de modo de `TryStartTraditionalCapture`, e o `MessageBox` bombeia mensagens: o modo pode ser salvo enquanto o diálogo está aberto.
+
+## 84.2 Estado transacional verificado
+
+- O modo pendente das Configurações (`_settingsPendingDirectMode`) afeta só o atalho tradicional: o pendente Direto o suspende (`CaptureHotkeyCoordinator.ApplyPendingMode`).
+- Os atalhos diretos só são registrados ou liberados no startup e ao salvar (`ActivateSettings` → `DirectHotkeyApplier`). Eles seguem apenas o modo confirmado, e a closure do slot não tem guarda própria.
+
+Regra do retry, a mesma de um gatilho novo da mesma ação:
+
+| Confirmado | Pendente | Retry tradicional | Retry direto |
+|---|---|---|---|
+| Tradicional | Tradicional | permitido | descartado |
+| Tradicional | Direto | descartado | descartado |
+| Direto | Tradicional | descartado | permitido |
+| Direto | Direto | descartado | permitido |
+
+## 84.3 Implementação
+
+- `CaptureRetryPolicy.Decide(failedAction, retryConfirmed, shuttingDown, committedDirectMode, pendingDirectMode)`, classe pura nova em `src/CapParse/UI/CaptureCompletion.cs`. Retorna a própria ação original (`DirectAction`) ou `null` quando o retry não deve começar (Cancelar, encerramento ou modo que não permite mais a ação).
+  - Captura tradicional: reutiliza `HotkeyTransaction.TraditionalCaptureAllowed(committedDirectMode, pendingDirectMode)`.
+  - Ação direta: considera apenas o modo confirmado, porque os atalhos diretos continuam registrados até o salvamento.
+- `App.xaml.cs`, `catch` de `StartCapture`: depois do fechamento do `MessageBox`, consulta a política com `IsShuttingDown`, `CurrentSettings.DirectModeEnabled` e `_settingsPendingDirectMode` lidos naquele momento, e chama `StartCapture(retryAction)`.
+- `CaptureCompletionPolicy` não foi alterada. O diálogo OK/Cancelar foi preservado (decisão do usuário: a falha continua modal; nada de toast nesta missão).
+
+## 84.4 Comportamento corrigido
+
+- R4: o retry preserva a ação original, inclusive após falhas consecutivas.
+- A1: uma ação direta não pode ser convertida em captura tradicional durante o retry, então o retry não apresenta a `MainWindow` nem o toast "Captura pronta".
+- S3: o retry tradicional é descartado quando o Modo Direto é salvo durante o diálogo.
+- S4: o retry direto é descartado quando o Modo Tradicional é salvo durante o diálogo.
+- Cancelar o diálogo e o encerramento do app impedem a nova tentativa.
+
+## 84.5 Testes
+
+- `tests/CapParse.Tests/CaptureRetryTests.cs`, 26 casos novos: retry tradicional; as três ações diretas preservadas, inclusive em cinco falhas seguidas; retry direto nunca resulta em `ShowTraditionalResult` (combinado com `CaptureCompletionPolicy`); as quatro combinações de modo confirmado × pendente; S3; S4; cancelamento e encerramento para todas as ações.
+- Regressão: os testes foram rodados primeiro contra uma versão provisória da política que **reproduzia** o comportamento antigo (OK → `DirectAction.None`): 21 falhas e 5 aprovações (retry tradicional e cancelamento, que já funcionavam). Não foi uma execução dos testes contra o código antigo.
+- Resultados: **1106/1106 Debug** e **1088/1088 Release** (+26 sobre §83.2). Build Debug sem avisos; Release só com o aviso preexistente xUnit2020.
+- Classes excluídas, por registrarem hotkeys globais reais: `CapParse.Tests.GlobalHotkeyTests`, `CapParse.Tests.GlobalHotkeyStaleMessageTests` e `CapParse.Tests.HotkeyRecordingTests`. Nenhuma hotkey real foi registrada e o aplicativo não foi iniciado.
+
+## 84.6 Limitações de validação
+
+- **O caminho real de falha e retry não foi validado manualmente no Windows**: não há gatilho reproduzível conhecido para a falha de captura (§50, M16-4). Nenhum mecanismo artificial de injeção de falha foi introduzido (decisão do usuário).
+- Os testes cobrem a política pura. A ligação em `App.xaml.cs` não tem teste automatizado, porque a suíte não instancia `App`; ela foi verificada pela revisão do diff.
+- Validação manual de não regressão pendente: captura tradicional bem-sucedida; os três atalhos diretos sem apresentar a `MainWindow`; Esc nos dois modos.
+
+## 84.7 Comportamento residual aceito
+
+Não são bugs corrigidos; seguem a regra aprovada:
+- Se um atalho direto for removido e salvo enquanto o diálogo de falha está aberto, o retry ainda pode executar a ação original uma vez, desde que o modo confirmado continue Direto.
+- A política não verifica a suspensão durante a gravação de uma combinação (`HotkeyRecording`), como a guarda tradicional existente.
+- Fora do escopo (S6, preexistente): durante o diálogo `_captureInFlight` já é falso, então outro atalho pode iniciar uma captura; o OK seguinte é descartado pela guarda de `StartCapture`.
