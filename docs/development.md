@@ -3365,3 +3365,55 @@ Não são bugs corrigidos; seguem a regra aprovada:
 - Se um atalho direto for removido e salvo enquanto o diálogo de falha está aberto, o retry ainda pode executar a ação original uma vez, desde que o modo confirmado continue Direto.
 - A política não verifica a suspensão durante a gravação de uma combinação (`HotkeyRecording`), como a guarda tradicional existente.
 - Fora do escopo (S6, preexistente): durante o diálogo `_captureInFlight` já é falso, então outro atalho pode iniciar uma captura; o OK seguinte é descartado pela guarda de `StartCapture`.
+
+---
+
+# 85. beta.7 / M-REL2 — diagnóstico de restauração da instância (A2 não confirmado)
+
+Missão só de diagnóstico, sobre `2ec95ac`. Nenhum arquivo de código ou teste foi alterado, e o app não foi iniciado. Investiga A2 (§83.3): "um sinal de restauração que chega antes da `MainWindow` é aceito, mas `RestoreMainWindow` não faz nada". **Resultado: A2 não confirmado**, e não "corrigido", porque nada mudou no código. A descrição de §83.3 fica como registro histórico; esta seção a substitui.
+
+## 85.1 Diagnóstico
+
+Feito por leitura do código e pela semântica do Dispatcher do WPF. Não houve prática com duas instâncias reais.
+
+- `OnRestoreRequested` recebe o sinal numa thread do pool e usa `Dispatcher.BeginInvoke`, que só **enfileira** a operação para a thread da interface.
+- `OnStartup` roda de forma síncrona na thread da UI e não devolve o controle ao Dispatcher antes de criar a `MainWindow`. Entre `StartRestoreListener()` e `_mainWindow = new MainWindow()` não há `MessageBox`, `ShowDialog`, `PushFrame` nem `await`. A busca cobriu `StartWithWindows`, `WindowsStartupManager`, `StartupRegistry`, `Themes`, `DirectActionRunner`, `CropImageSaver` e o construtor da `MainWindow`.
+- O único laço de mensagens aninhado do startup é o aviso de atalho modal do lançamento manual, em `StartupSequence`, e ele vem depois, com a `MainWindow` já criada. A primeira execução abre com `Show()`, sem modal.
+- Portanto, um pedido antecipado espera na fila do Dispatcher e é processado depois do fim do `OnStartup`, quando a `MainWindow` existe. Não foi encontrada condição de corrida que perca o pedido.
+
+## 85.2 Mecanismo de sinalização
+
+- Evento nomeado `<mutex>.Restore`, com reset automático, sem prefixo `Global\` (`Platform/InstanceRestoreChannel`). A espera usa `ThreadPool.RegisterWaitForSingleObject`.
+- A segunda instância manual tenta o mutex e, sem ele, sinaliza o evento (`InstanceHandoff`): até 20 tentativas, com 100 ms de intervalo. A segunda instância automática sai em silêncio.
+- Um sinal recebido antes do registro da espera não se perde: com reset automático, o evento continua sinalizado até ser consumido.
+- O listener é criado logo depois do mutex. Se ele não puder ser criado, a segunda instância esgota as tentativas e mostra "Já existe uma instância do CapParse em execução.": é uma falha visível, não uma restauração perdida em silêncio.
+- Vários sinais seguidos se fundem, e restaurar é idempotente. O aviso de atalho adiado (`--autostart`) é mostrado uma única vez, porque o campo é limpo antes do `MessageBox`.
+
+## 85.3 Encerramento e modos
+
+- O listener é o primeiro recurso liberado no encerramento (`StopRestoreListener` em `ExitApplication` e `OnExit`). Ele espera, por no máximo 1 s, um callback em andamento, que só enfileira.
+- Operações já enfileiradas são descartadas quando `IsShuttingDown` indica encerramento.
+- O mecanismo de restauração é o mesmo no Modo Tradicional e no Modo Direto. A restauração pedida explicitamente pelo usuário (segunda execução, como o duplo clique na bandeja) pode apresentar a `MainWindow` também no Modo Direto. Isso não altera a regra de que o resultado de uma captura direta não apresenta a janela.
+- A diferença real é entre o lançamento manual e o `--autostart`: neste, a janela existe oculta e o pedido a mostra, junto com o aviso adiado, se houver.
+
+## 85.4 Conclusão e decisão
+
+- A2 classificado como **não confirmado**. Nenhuma mudança de código foi necessária nem autorizada.
+- Não foram adicionados flag, fila própria nem mudança na ordem do startup. Mover o listener para depois da `MainWindow` foi descartado: aumentaria a janela em que a segunda instância não encontra o listener.
+- O teste opcional de Dispatcher (sinal durante uma operação ocupada da thread da UI) não foi adicionado nesta missão. A cobertura disponível continua sendo a dos testes existentes de canal, handoff e ciclo de vida (`InstanceRestoreTests`, `StartupSequence`).
+- O diagnóstico foi estático: a corrida não foi exercitada com duas instâncias reais.
+- A garantia depende de não haver espera que bombeie mensagens entre `StartRestoreListener()` e a criação da `MainWindow`. Uma mudança futura nesse trecho precisa reavaliá-la.
+
+## 85.5 Observações separadas (não resolvidas, fora de A2)
+
+1. **Foco da janela.** A segunda instância não chama `AllowSetForegroundWindow`, e as regras de primeiro plano do Windows podem impedir que o `Activate()` da instância existente traga a janela à frente: em vez disso, ela só pisca na barra de tarefas. É uma hipótese não validada manualmente. Fica como candidata a missão de diagnóstico própria, não como correção de A2.
+2. **Restauração durante uma captura.** O efeito de apresentar a `MainWindow` com os overlays de captura abertos não foi verificado.
+
+## 85.6 Validação manual pendente
+
+Nenhum destes cenários foi executado:
+- segunda execução durante o startup de um lançamento manual;
+- segunda execução logo depois de um startup com `--autostart`;
+- restauração com a janela oculta, minimizada e com o aviso de atalho do startup aberto;
+- repetição no Modo Tradicional e no Modo Direto;
+- foco efetivo da janela restaurada e registro "restore requested by another launch" no `CAPPARSE_TRACE`.
