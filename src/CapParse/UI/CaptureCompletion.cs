@@ -1,4 +1,5 @@
 using CapParse.Capture;
+using CapParse.Configuration;
 
 namespace CapParse.UI;
 
@@ -46,5 +47,45 @@ public static class CaptureCompletionPolicy
         return action == DirectAction.None
             ? CaptureCompletion.ShowTraditionalResult
             : CaptureCompletion.RunDirectAction;
+    }
+}
+
+/// <summary>
+/// What the capture failure dialog's retry starts. Pure, so it is testable
+/// without the application. The retry keeps the action of the attempt that
+/// failed — a direct action never turns into a traditional capture (which
+/// would present the main window) and a traditional capture never turns
+/// into a direct action — and runs only when a fresh trigger of that
+/// action would still be honored now: the dialog pumps messages, so the
+/// mode may have been changed while it was open, and then the retry is
+/// dropped like any stale trigger.
+/// </summary>
+public static class CaptureRetryPolicy
+{
+    /// <summary>
+    /// The action to start the retry with, or null when nothing is started.
+    /// The traditional capture follows the guard of its entry point (a
+    /// pending direct mode suspends it too). A direct action follows the
+    /// committed mode alone: the direct slots are registered and released
+    /// only when settings are saved, so a pending mode in the open settings
+    /// window does not change whether its hotkey would fire.
+    /// </summary>
+    public static DirectAction? Decide(
+        DirectAction failedAction,
+        bool retryConfirmed,
+        bool shuttingDown,
+        bool committedDirectMode,
+        bool pendingDirectMode)
+    {
+        if (!retryConfirmed || shuttingDown)
+        {
+            return null;
+        }
+
+        var allowed = failedAction == DirectAction.None
+            ? HotkeyTransaction.TraditionalCaptureAllowed(committedDirectMode, pendingDirectMode)
+            : committedDirectMode;
+
+        return allowed ? failedAction : null;
     }
 }

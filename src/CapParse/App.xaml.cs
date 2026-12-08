@@ -842,9 +842,19 @@ public partial class App : Application
                     MessageBoxButton.OKCancel,
                     MessageBoxImage.Warning);
 
-                if (response == MessageBoxResult.OK)
+                // The retry keeps this attempt's action, so a direct
+                // capture never comes back as a traditional one (which
+                // would present the main window), and the mode is checked
+                // again: the dialog pumps messages, so the settings or
+                // "Sair" may have changed things while it was open.
+                if (CaptureRetryPolicy.Decide(
+                        action,
+                        response == MessageBoxResult.OK,
+                        IsShuttingDown,
+                        CurrentSettings.DirectModeEnabled,
+                        _settingsPendingDirectMode) is { } retryAction)
                 {
-                    StartCapture();
+                    StartCapture(retryAction);
                 }
             }
         }
