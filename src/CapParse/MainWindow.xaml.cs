@@ -25,6 +25,7 @@ public partial class MainWindow : Window
     private readonly OcrTextCopier _copier;
     private readonly CropImageCopier _imageCopier;
     private readonly CropImageSaver _imageSaver;
+    private readonly ActionFeedback _feedback;
 
     public MainWindow()
         : this(new Win32TextClipboard(), new WpfImageClipboard(), new WpfCropImageSaveDialog())
@@ -46,6 +47,18 @@ public partial class MainWindow : Window
         _imageCopier = new CropImageCopier(imageClipboard);
         _imageSaver = new CropImageSaver(saveDialog);
         InitializeComponent();
+        _feedback = new ActionFeedback(CopyFeedback, ImageCopyFeedback, HistoryCopyFeedback);
+
+        // The preferred size (and the minimum that keeps both panes usable)
+        // never exceeds the screen: on a small or highly scaled display the
+        // window opens fitted to the work area instead of past its edges.
+        var size = FitToWorkArea(
+            new WindowSize(Width, Height, MinWidth, MinHeight),
+            SystemParameters.WorkArea.Size);
+        MinWidth = size.MinWidth;
+        MinHeight = size.MinHeight;
+        Width = size.Width;
+        Height = size.Height;
 
         var app = (App)Application.Current;
         app.OcrStateChanged += OnOcrStateChanged;
@@ -57,6 +70,26 @@ public partial class MainWindow : Window
 
     private void OnOcrStateChanged(object? sender, EventArgs e)
         => Refresh();
+
+    /// <summary>The window's size and its minimum, in DIPs.</summary>
+    internal readonly record struct WindowSize(double Width, double Height, double MinWidth, double MinHeight);
+
+    /// <summary>
+    /// <paramref name="preferred"/> fitted to <paramref name="workArea"/>:
+    /// no dimension — the minimum included — is larger than the work area,
+    /// so the window can always be shown whole and resized within the
+    /// screen. Pure, so it is testable without a desktop session.
+    /// </summary>
+    internal static WindowSize FitToWorkArea(WindowSize preferred, System.Windows.Size workArea)
+    {
+        var minWidth = Math.Min(preferred.MinWidth, workArea.Width);
+        var minHeight = Math.Min(preferred.MinHeight, workArea.Height);
+        return new WindowSize(
+            Math.Clamp(preferred.Width, minWidth, workArea.Width),
+            Math.Clamp(preferred.Height, minHeight, workArea.Height),
+            minWidth,
+            minHeight);
+    }
 
     /// <summary>
     /// Shows the application's settings notice. Separate from
@@ -91,16 +124,17 @@ public partial class MainWindow : Window
         var state = app.OcrState;
 
         // A new run clears any "Copied" feedback from the previous one.
-        CopyFeedback.Text = string.Empty;
-        ImageCopyFeedback.Text = string.Empty;
-        ImageSaveFeedback.Text = string.Empty;
+        ActionFeedback.Clear(CopyFeedback);
+        ActionFeedback.Clear(ImageCopyFeedback);
+        ActionFeedback.Clear(ImageSaveFeedback);
 
         // The image buttons follow the last crop, not the OCR phase: a
         // capture without recognized text (or a failed recognition) still
-        // leaves an image to copy or save, and a cancelled capture leaves
-        // none.
-        CopyImageButton.IsEnabled = app.LastCrop is not null;
-        SaveImageButton.IsEnabled = app.LastCrop is not null;
+        // leaves an image to copy or save, and a cancelled capture keeps
+        // the previous one (decision D3, see LastCapture).
+        var hasImage = app.LastCrop is not null;
+        CopyImageButton.IsEnabled = hasImage;
+        SaveImageButton.IsEnabled = hasImage;
 
         // The loading indicator is visible only while a recognition is in
         // flight (ui.md §9): it is the visual cue that the app is working
@@ -109,40 +143,32 @@ public partial class MainWindow : Window
             ? Visibility.Visible
             : Visibility.Collapsed;
 
-        switch (state.Phase)
+        // An image without text is a valid, empty result, not an error;
+        // every phase but a success is a status line (see ResultStatus).
+        if (ResultStatus.For(state.Phase, hasImage) is { } message)
         {
-            case OcrPhase.Idle:
-                ShowStatus("Ainda não há resultado. Capture uma região para reconhecer o texto.");
-                break;
-
-            case OcrPhase.Processing:
-                ShowStatus("Reconhecendo a região selecionada…");
-                break;
-
-            // An image without text is a valid, empty result, not an error.
-            case OcrPhase.NoText:
-                ShowStatus("Nenhum texto foi encontrado nesta região.");
-                break;
-
-            case OcrPhase.Failed:
-                ShowStatus("Não foi possível reconhecer o texto na região capturada.");
-                break;
-
-            case OcrPhase.Succeeded:
-                StatusText.Visibility = Visibility.Collapsed;
-                ResultText.Text = state.Text;
-                ResultPanel.Visibility = Visibility.Visible;
-                CopyButton.IsEnabled = true;
-                break;
+            ShowStatus(message);
+            return;
         }
+
+        StatusText.Visibility = Visibility.Collapsed;
+        ResultText.Text = state.Text;
+        ResultPanel.Visibility = Visibility.Visible;
+        CopyButton.IsEnabled = true;
     }
 
     private void ShowStatus(string message)
     {
+        var changed = StatusText.Text != message || StatusText.Visibility != Visibility.Visible;
         StatusText.Text = message;
         StatusText.Visibility = Visibility.Visible;
         ResultPanel.Visibility = Visibility.Collapsed;
         CopyButton.IsEnabled = false;
+
+        if (changed)
+        {
+            ActionFeedback.Announce(StatusText);
+        }
     }
 
     /// <summary>
@@ -203,11 +229,12 @@ public partial class MainWindow : Window
 
     private void CopyText_Click(object sender, RoutedEventArgs e)
     {
+        ActionFeedback.Clear(CopyFeedback);
         var outcome = _copier.TryCopy(((App)Application.Current).OcrState);
 
         if (outcome.Succeeded)
         {
-            CopyFeedback.Text = "Texto copiado!";
+            _feedback.Show(CopyFeedback, "Texto copiado!");
             return;
         }
 
@@ -227,11 +254,12 @@ public partial class MainWindow : Window
             ? MonitorDiscovery.GetEffectiveDpiForSelection(selection)
             : 96;
 
+        ActionFeedback.Clear(ImageCopyFeedback);
         var outcome = _imageCopier.TryCopy(crop, dpi);
 
         if (outcome.Succeeded)
         {
-            ImageCopyFeedback.Text = "Imagem copiada!";
+            _feedback.Show(ImageCopyFeedback, "Imagem copiada!");
             return;
         }
 
@@ -251,12 +279,13 @@ public partial class MainWindow : Window
             ? MonitorDiscovery.GetEffectiveDpiForSelection(selection)
             : 96;
 
+        ActionFeedback.Clear(ImageSaveFeedback);
         var outcome = _imageSaver.TrySave(crop, dpi);
 
         switch (outcome.Status)
         {
             case SaveImageStatus.Saved:
-                ImageSaveFeedback.Text = "Imagem salva!";
+                _feedback.Show(ImageSaveFeedback, "Imagem salva!");
                 break;
 
             // Canceling the dialog is a normal operation, not an error:
@@ -278,11 +307,12 @@ public partial class MainWindow : Window
             return;
         }
 
+        ActionFeedback.Clear(HistoryCopyFeedback);
         var outcome = _copier.TryCopyText(entry.Text);
 
         if (outcome.Succeeded)
         {
-            HistoryCopyFeedback.Text = "Texto copiado!";
+            _feedback.Show(HistoryCopyFeedback, "Texto copiado!");
             return;
         }
 

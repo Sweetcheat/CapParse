@@ -91,8 +91,7 @@ public partial class App : Application
     // so a second hotkey/tray trigger can reenter StartCapture while one
     // is in flight.
     private bool _captureInFlight;
-    private System.Drawing.Rectangle? _lastSelection;
-    private System.Drawing.Bitmap? _lastCrop;
+    private readonly LastCapture _lastCapture = new();
     // Cancellation token of the in-flight recognition, if any. A new
     // capture cancels it so a stale recognition can never publish its
     // result over a newer one.
@@ -267,25 +266,26 @@ public partial class App : Application
     }
 
     /// <summary>
-    /// The selection of the last finished capture, in virtual-desktop
-    /// physical coordinates, or null if it was cancelled or had no area.
-    /// The M6 crop pipeline consumes this.
+    /// The selection of the last capture that produced a crop, in
+    /// virtual-desktop physical coordinates, or null if none did yet. A
+    /// cancelled selection keeps the previous one (see LastCapture).
     /// </summary>
-    public System.Drawing.Rectangle? LastSelection => _lastSelection;
+    public System.Drawing.Rectangle? LastSelection => _lastCapture.Selection;
 
     /// <summary>
-    /// The cropped bitmap of the last finished capture (32bpp ARGB, exactly
-    /// the selection's size), or null if it was cancelled, had no area, or
-    /// the crop failed. The application owns the bitmap: a new capture
-    /// result (including a cancel) disposes the previous crop, and the
-    /// application disposes it on exit. The next milestone consumes this.
+    /// The cropped bitmap of the last capture that produced one (32bpp
+    /// ARGB, exactly the selection's size), or null if none did yet. The
+    /// application owns the bitmap: a new crop disposes the previous one, a
+    /// cancelled, empty or failed selection keeps it (decision D3), and the
+    /// application disposes it on exit.
     /// </summary>
-    public System.Drawing.Bitmap? LastCrop => _lastCrop;
+    public System.Drawing.Bitmap? LastCrop => _lastCapture.Crop;
 
     /// <summary>
     /// The OCR result of the last capture whose crop was recognized,
-    /// or null if none has completed yet, the last capture had no crop,
-    /// its recognition was cancelled, or it failed. An image without
+    /// or null if none has completed yet, its recognition was cancelled,
+    /// or it failed. A capture without a crop (a cancelled selection)
+    /// keeps the previous result (decision D3). An image without
     /// text is a valid, empty result and is exposed like any other.
     /// M8-B presents this result to the user.
     /// </summary>
@@ -749,13 +749,15 @@ public partial class App : Application
             {
                 _overlaySession = null;
                 _captureInFlight = false;
-                _lastSelection = selection;
-                _lastOcrResult = null;
 
-                // A finished attempt (including a cancel) replaces the
-                // previous crop: dispose it so no bitmap is left orphaned.
-                _lastCrop?.Dispose();
-                _lastCrop = crop;
+                // Only a crop replaces the previous capture (disposing its
+                // image). A cancelled, empty or failed selection means
+                // nothing happened (decision D3): the previous image, its
+                // selection and its text all stay available.
+                if (_lastCapture.Complete(selection, crop))
+                {
+                    _lastOcrResult = null;
+                }
 
                 // The action this capture was started with rides in this
                 // closure — explicitly, so the capture can never execute
@@ -796,10 +798,10 @@ public partial class App : Application
                         // No crop (cancelled or empty selection): nothing
                         // was produced, so nothing is confirmed or shown —
                         // a cancelled operation never shows a success
-                        // message. The OCR state is untouched, so publish
-                        // it explicitly to let the views drop the
-                        // now-invalidated image.
-                        PublishOcrState();
+                        // message. Nothing changed either (the previous
+                        // capture was kept above), so there is no state to
+                        // publish: the views keep the image, the text and
+                        // the copy feedback they show.
                         break;
                 }
             });
@@ -1820,8 +1822,7 @@ public partial class App : Application
 
         // Release the last crop; the session dispose above may have just
         // stored a new one through the callback.
-        _lastCrop?.Dispose();
-        _lastCrop = null;
+        _lastCapture.Dispose();
 
         // Release the global hotkey before the process terminates.
         _hotkey?.Dispose();

@@ -248,6 +248,8 @@ Cancellation must not trigger OCR.
 
 Cancellation must not create files.
 
+Cancellation leaves the previous result untouched (decision D3, beta.6 M-UX4): the image and text of the last capture stay available in the main window, as if the cancelled capture never happened.
+
 ---
 
 # 9. Processing State
@@ -299,8 +301,9 @@ Rules:
 
 - each action is an explicit user action; the application never copies to the clipboard on its own;
 - **Copiar texto** is enabled only when the last run produced text; an empty (no-text) result is never copied;
-- **Copiar imagem** and **Salvar imagem** are enabled whenever a crop exists (including captures without recognized text) and disabled after a cancelled capture;
-- a new capture invalidates the previous result and image.
+- **Copiar imagem** and **Salvar imagem** are enabled whenever a crop exists (including captures without recognized text);
+- cancelling a selection means nothing happened (decision D3, beta.6 M-UX4): the previous image, its text and the inline feedback all stay, and the image actions stay enabled when there was an image; with no previous result the window stays in its initial state;
+- a new capture that produces a crop invalidates the previous result and image.
 
 Below the title, a hint tells how a capture can be started **with the shortcuts in force** (the applied settings and the live registrations — never an unsaved edit). It is current from the moment the window opens and follows every applied change, cancel and mode switch without a restart:
 
@@ -308,6 +311,23 @@ Below the title, a hint tells how a capture can be started **with the shortcuts 
 - traditional mode with no registered hotkey: the tray menu ("Capture uma região pelo menu da bandeja …");
 - traditional mode while the open settings window holds an unsaved direct mode (the capture is paused): "A captura fica pausada enquanto o Modo Direto não for salvo ou cancelado nas Configurações.";
 - direct mode: the registered direct shortcuts and their actions ("Modo Direto: {atalho} — copiar imagem; …"), or a pointer to the settings when no shortcut is configured or none could be registered. It never points at the tray's "Capturar", which the direct mode disables.
+
+Size, layout and feedback (beta.6 M-UX4):
+
+- the window opens at 960 × 560 DIP, centered, and can be resized down to 720 × 440 DIP; both the size and the minimum are fitted to the work area, so on a small or highly scaled screen the window opens whole instead of past the screen's edges;
+- at the minimum size the text areas still show the text itself, the rest a scroll away: at least three whole lines of the result and two of the selected history entry, at 100% and 125% scaling, with or without the settings notice (covered by the layout tests). In the review renders (720 × 440 DIP), with the settings notice about three lines of the result were visible and the rest was reached by scrolling; without the notice a five-line result fitted whole;
+- the left pane's actions wrap onto a second, centered line when the pane is narrower than the three buttons — no button is cut at the pane's edges or hidden; accent and neutral buttons have the same height;
+- the status line describes only the run ("Ainda não há resultado.", "Reconhecendo a região selecionada…", "Nenhum texto foi reconhecido nesta região.", "Não foi possível reconhecer o texto na região capturada."); how to capture is the hint's job. When a run without text leaves an image, the line adds "A imagem continua disponível para copiar ou salvar." — the reason **Copiar texto** is off while the image actions are on. The no-text and failure sentences are the same as the direct mode's feedback (`DirectActionRunner`);
+- each inline feedback describes the last attempt of its action: it is cleared when the action starts again. The clipboard holds one thing at a time, so a successful copy clears the other copy feedback ("Texto copiado!" never stays after an image replaced the text); "Imagem salva!" is independent. A failed action keeps its dialog (an explicit action that did not happen needs acknowledging; its message does not fit an inline slot). The status line and the feedback are polite live regions, announced by screen readers.
+
+Known debts (kept out of M-UX4): the fit to the work area uses the primary monitor's work area (like the other windows), not the monitor the window opens on; the inline feedback never fades on its own (it lasts until the next attempt or run); the window's size and position are not remembered between sessions; the toast and the window punctuate the same outcome differently ("Imagem copiada." / "Imagem copiada!"); the accent button's missing border is compensated only in this window — the shared `AccentButtonStyle` still makes accent buttons 2 DIP shorter than neutral ones in the settings and first-run windows.
+
+Visual debts observed in the review renders of M-UX4 (P-1/P-2 revision; observations of specific renders, not guaranteed behavior, kept out of the mission):
+
+- at the minimum size without the settings notice, the history list's viewport cuts its second entry partway (only the top of its time shows) just above the detail box — the list scrolls, but the cut looks abrupt;
+- in the initial state the two panes' empty messages are not symmetrical: "Ainda não há resultado." sits loose near the top of the left pane, while the history's empty message sits lower, inside a grey box;
+- at the default and narrower widths, the gap between the history list and the detail box is larger than the other gaps in the pane;
+- a disabled accent button has low contrast: in the light theme (initial state at the minimum size) its white text sits on a light blue. The dark-theme rendering of this state was not inspected, and the window before M-UX4 was not compared, so whether the debt predates the mission is unconfirmed.
 
 The exact visual layout may be refined (M14) to achieve a compact and polished result, without changing the behavior above.
 

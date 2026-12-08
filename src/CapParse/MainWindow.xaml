@@ -4,8 +4,11 @@
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:CapParse"
+        xmlns:ui="clr-namespace:CapParse.UI"
         mc:Ignorable="d"
         Title="CapParse" Height="560" Width="960"
+        MinWidth="720" MinHeight="440"
+        WindowStartupLocation="CenterScreen"
         Icon="Assets/capparse.ico"
         Background="{DynamicResource BackgroundBrush}">
 
@@ -44,14 +47,19 @@
 
             <!-- Read-only text area (result / history detail): no chrome of
                  its own — the surrounding Border provides the surface and the
-                 line — but a focus ring, so keyboard focus stays visible. -->
+                 line — but a focus ring, so keyboard focus stays visible.
+                 WPF applies the Padding inside the content host itself, so
+                 the template must not repeat it as the host's margin (that
+                 spent twice the padding and, at the minimum size, left less
+                 than one line of text). The vertical padding is the smaller
+                 one: it is what the text loses in a short window. -->
             <Style x:Key="ReadOnlyAreaStyle" TargetType="TextBox">
                 <Setter Property="Background" Value="Transparent" />
                 <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                 <Setter Property="BorderThickness" Value="0" />
                 <Setter Property="FontFamily" Value="Consolas" />
                 <Setter Property="FontSize" Value="13" />
-                <Setter Property="Padding" Value="12" />
+                <Setter Property="Padding" Value="12,8" />
                 <Setter Property="FocusVisualStyle" Value="{x:Null}" />
                 <Setter Property="Template">
                     <Setter.Value>
@@ -64,7 +72,6 @@
                                         BorderBrush="{DynamicResource FocusBorderBrush}"
                                         Opacity="0" />
                                 <ScrollViewer x:Name="PART_ContentHost"
-                                              Margin="{TemplateBinding Padding}"
                                               Background="Transparent"
                                               VerticalScrollBarVisibility="{TemplateBinding VerticalScrollBarVisibility}" />
                             </Grid>
@@ -225,11 +232,14 @@
                 </Setter>
             </Style>
 
-            <!-- Inline success feedback under an action button. -->
+            <!-- Inline success feedback under an action button. A polite
+                 live region, so a screen reader announces it too (see
+                 ActionFeedback). -->
             <Style x:Key="FeedbackTextStyle" TargetType="TextBlock">
                 <Setter Property="FontSize" Value="12" />
                 <Setter Property="TextAlignment" Value="Center" />
                 <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                <Setter Property="AutomationProperties.LiveSetting" Value="Polite" />
             </Style>
         </ResourceDictionary>
     </Window.Resources>
@@ -320,6 +330,7 @@
                                      AutomationProperties.Name="Processando"
                                      Visibility="Collapsed" />
                         <TextBlock x:Name="StatusText"
+                                   AutomationProperties.LiveSetting="Polite"
                                    Margin="0,8,0,0"
                                    FontSize="13"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
@@ -329,9 +340,12 @@
                                    VerticalAlignment="Center" />
                     </StackPanel>
 
+                    <!-- No top margin of its own: the status area above
+                         keeps its 12 DIP margin even when its line and bar
+                         are collapsed for a result, and a second margin
+                         here would take another 12 DIP from the text. -->
                     <Border x:Name="ResultPanel"
                             Grid.Row="2"
-                            Margin="0,12,0,0"
                             Background="{DynamicResource SurfaceSecondaryBrush}"
                             BorderBrush="{DynamicResource BorderBrush}"
                             BorderThickness="1"
@@ -351,21 +365,27 @@
                          never changes the row's size: the buttons keep
                          their position and width (the slot is wider than
                          the longest message, "Imagem copiada!", so
-                         nothing is trimmed). -->
-                    <Grid Grid.Row="3"
-                          HorizontalAlignment="Center"
-                          Margin="0,12,0,0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="Auto" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="Auto" />
-                        </Grid.ColumnDefinitions>
+                         nothing is trimmed).
 
-                        <StackPanel Grid.Column="0">
+                         The row wraps instead of overflowing: when the
+                         pane is narrower than the three buttons (a
+                         narrower window, a larger text scale), the last
+                         ones move to a second line instead of being cut
+                         at the pane's edges, and each line is centered
+                         (CenteredWrapPanel). The 6 DIP margins make the
+                         12 DIP gap between neighbors. -->
+                    <ui:CenteredWrapPanel x:Name="ActionRow"
+                               Grid.Row="3"
+                               HorizontalAlignment="Center"
+                               Margin="0,12,0,0">
+                        <StackPanel Margin="6,0">
+                            <!-- An accent button has no border of its own;
+                                 the accent-colored one gives it the height
+                                 of the neutral buttons beside it. -->
                             <Button x:Name="CopyButton"
                                     Style="{StaticResource AccentButtonStyle}"
+                                    BorderThickness="1"
+                                    BorderBrush="{DynamicResource AccentBrush}"
                                     Content="Copiar texto"
                                     IsEnabled="False"
                                     Click="CopyText_Click" />
@@ -374,7 +394,7 @@
                                        Style="{StaticResource FeedbackTextStyle}" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="2">
+                        <StackPanel Margin="6,0">
                             <Button x:Name="CopyImageButton"
                                     Content="Copiar imagem"
                                     IsEnabled="False"
@@ -384,7 +404,7 @@
                                        Style="{StaticResource FeedbackTextStyle}" />
                         </StackPanel>
 
-                        <StackPanel Grid.Column="4">
+                        <StackPanel Margin="6,0">
                             <Button x:Name="SaveImageButton"
                                     Content="Salvar imagem"
                                     IsEnabled="False"
@@ -393,7 +413,7 @@
                                        Width="110"
                                        Style="{StaticResource FeedbackTextStyle}" />
                         </StackPanel>
-                    </Grid>
+                    </ui:CenteredWrapPanel>
                 </Grid>
             </Border>
 
@@ -468,6 +488,8 @@
                                 Margin="0,12,0,0">
                         <Button x:Name="HistoryCopyButton"
                                 Style="{StaticResource AccentButtonStyle}"
+                                BorderThickness="1"
+                                BorderBrush="{DynamicResource AccentBrush}"
                                 Content="Copiar do histórico"
                                 IsEnabled="False"
                                 Click="HistoryCopy_Click" />

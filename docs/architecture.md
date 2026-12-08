@@ -1203,7 +1203,8 @@ src/CapParse/
 │                          Processing, M14), texto reconhecido, Copiar texto /
 │                          Copiar imagem / Salvar imagem, histórico, botão de
 │                          Configurações na linha de título (mesma entrada do
-│                          tray: `ShowSettings`)
+│                          tray: `ShowSettings`); tamanho preferido e mínimo
+│                          ajustados à área de trabalho (`FitToWorkArea`)
 ├── Capture/
 │   ├── ScreenCapture.cs       GDI BitBlt do desktop virtual
 │   ├── DesktopCapture.cs      captura completa do desktop virtual
@@ -1219,6 +1220,12 @@ src/CapParse/
 │   ├── MonitorGeometry.cs       geometria dos monitores em coords. físicas
 │   ├── Win32TextClipboard.cs    canal único de texto (CF_UNICODETEXT via Win32)
 │   ├── OcrTextCopier.cs         copia o texto reconhecido (nunca vazio)
+│   ├── ResultStatus.cs          linha de status do painel de resultado (por fase)
+│   ├── ActionFeedback.cs        retorno inline das ações da janela principal
+│   ├── LastCapture.cs           imagem + seleção da última captura com crop
+│                                (cancelar a mantém, decisão D3)
+│   ├── CenteredWrapPanel.cs     painel com quebra de linha que centraliza cada
+│                                linha (ações da janela principal)
 │   ├── DirectActionRunner.cs    ações do Modo Direto
 │   ├── CaptureToastWindow.cs    toast próprio (apresentação única do resultado)
 │   ├── TrayMenu.cs              menu da bandeja e estado do item "Capturar"
