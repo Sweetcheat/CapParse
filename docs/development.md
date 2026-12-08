@@ -3234,3 +3234,74 @@ Publicada em 2026-12-02 como **pre-release**. Contém R2, R3 e as Missões 08 e 
 
 - README (PT/EN): beta.5 como pacote publicado (pre-release), selo, "Como executar a beta 5" / "Running beta 5" com os links da release e do ZIP e o SHA-256; a beta.4 permanece citada com o seu SHA-256.
 - Notas da release (PT/EN) publicadas na própria release: novidades, correções, limitações conhecidas, instruções de execução e atualização, tamanho e SHA-256.
+
+---
+
+# 83. beta.6 — UX & Interface (publicada em `origin/main` em `094ed29`; sem tag nem release)
+
+Seis commits de interface e experiência, criados em 2026-12-07 e enviados a `origin/main` em 2026-12-08 com `git push origin main:main` (`69916e7..094ed29`, sem force). Depois do push, `main` e `origin/main` estão no mesmo commit, `094ed2958075e097f1100b1cc66f41d2c181e520`. **Nenhuma tag e nenhuma release foram criadas**, e `<Version>` continua `0.1.0-beta.5`: "beta.6" é o nome da linha de trabalho, ainda não um pacote. Empacotá-la exige o bump da versão e as etapas de §9 do `CLAUDE.md`, cada uma com autorização própria.
+
+## 83.1 Commits e missões
+
+A correspondência entre commit e missão vem dos rótulos `M-UX` que os próprios commits escreveram em `ui.md` e `architecture.md` (as mensagens de commit não citam a missão). Não há registro de M-UX5 nem de M-UX6.
+
+| Ordem | Commit | Missão | Resultado |
+|---|---|---|---|
+| 1 | `44da14b` feat: present the result window after a traditional capture | M-UX1 | Uma seleção tradicional confirmada (com crop) inicia o OCR e apresenta a janela principal pela mesma entrada da bandeja (`RestoreMainWindow`), já no estado "Reconhecendo…". Falha de OCR vira toast de falha, não diálogo modal. O Modo Direto nunca apresenta a janela. Novas classes puras `CaptureCompletionPolicy` e `CaptureConfirmationPolicy`. |
+| 2 | `b773ca3` refactor: share the common window styles in Themes/Controls.xaml | M-UX0 | Estilos comuns às três janelas (botões, itens de lista, cabeçalhos) num dicionário único, incorporado em cada `Window.Resources` e não no `App.xaml` (`architecture.md`, estilos de controle compartilhados). |
+| 3 | `e8547b5` feat: compact the settings window with a fixed footer and explicit switches | M-UX2 | Configurações compactas: só as seções rolam e o rodapé (aviso, Salvar, Cancelar) fica sempre visível. Interruptores com o estado escrito ("Ativado"/"Desativado") e botões de opção. Esc cancela, exceto durante a gravação de um atalho; Enter não salva. |
+| 4 | `d6575e6` feat: improve first-run guidance and direct mode tray experience | M-UX3 | A primeira execução diz como capturar no modo escolhido e oferece "Configurar atalhos" quando o Modo Direto fica sem atalho que funcione. O botão "Agora não" foi removido: fechar a janela mantém o modo em vigor. Na bandeja, o "Capturar" desabilitado diz o motivo e há o item "Configurar atalhos do Modo Direto…". |
+| 5 | `26105be` feat: restore existing instance when launching CapParse again | M-UX7 | Uma segunda execução manual sinaliza a instância em execução por um evento nomeado (`<mutex>.Restore`, `Platform/InstanceRestoreChannel`), que apresenta a janela principal; a segunda execução sai sem mensagem. Só sem resposta em cerca de 2 s (`InstanceHandoff`, 20 × 100 ms) ela mostra "Já existe uma instância…". Uma segunda execução automática sai em silêncio. Trata o débito de §81.5 "abrir manualmente com uma instância automática já em execução". |
+| 6 | `094ed29` feat: improve main window layout and capture feedback | M-UX4 | Cancelar uma seleção não muda nada (decisão D3, `UI/LastCapture`): imagem, texto e feedback anteriores permanecem. Janela principal ajustada à área de trabalho, mensagens de estado puras (`ResultStatus`), feedback inline com regiões dinâmicas para leitor de tela (`ActionFeedback`) e `CenteredWrapPanel`. |
+
+Detalhes de comportamento: `ui.md` (§4 bandeja, §8 cancelamento, §10 janela principal, §14 Configurações, §17 toast, §23 primeira execução) e `architecture.md` (canal de restauração, estilos compartilhados).
+
+## 83.2 Testes
+
+- Último relatório de missão (M-UX4, informado pelo usuário): **1075/1075 Debug** e **1057/1057 Release**, sem três classes que registram hotkeys globais reais.
+- Revisão consolidada antes do push (2026-12-08, sobre `094ed29`), sem as classes `GlobalHotkeyTests`, `GlobalHotkeyStaleMessageTests` e `HotkeyRecordingTests` (as únicas com `new GlobalHotkey()`): **1080/1080 Debug** e **1062/1062 Release**. Os testes não alteraram arquivos versionados. A diferença de +5 em relação ao M-UX4, nas duas configurações, não foi investigada; a hipótese é um conjunto diferente de classes excluídas.
+- A suíte completa, com as classes de hotkey real, não foi executada nesta linha de trabalho.
+- Testes novos: `CaptureCompletionTests`, `CaptureConfirmationTests`, `SharedControlStylesTests`, `SettingsWindowLayoutTests`, `DirectModeGuidanceTests`, `FirstRunShortcutSetupTests`, `InstanceRestoreTests`, `MainWindowLayoutTests` e `CancelPreservesCaptureTests`. `InstanceRestoreTests` usa nomes de evento únicos por teste e não inicia processos.
+
+## 83.3 Revisão consolidada (2026-12-08)
+
+Veredito: aprovado com ressalvas, sem bloqueador. Achados, nenhum corrigido:
+
+- **A1 (P2, confirmado no código).** É o R4 agravado. Depois de uma falha de captura do Modo Direto, o OK do diálogo chama `StartCapture()` sem a ação (`App.xaml.cs`, bloco de falha de `StartCapture`). A nova tentativa corre como captura tradicional e, desde o M-UX1, também mostra "Captura pronta" e apresenta a janela principal: o Modo Direto passa a abrir a janela.
+- **A2 (P3, confirmado no código).** O listener de restauração é criado logo depois do mutex e antes da `MainWindow`. Um sinal nesse intervalo é aceito, mas `RestoreMainWindow` não faz nada (`_mainWindow` nulo), e a segunda execução sai sem efeito visível.
+- **A3 (P3, pré-existente).** Uma ação do Modo Direto substitui a imagem de `LastCapture` sem `PublishOcrState()`. A janela continua mostrando o texto anterior, e os botões de imagem passam a agir sobre o crop do Modo Direto.
+- Observado também: com um aviso de atalho adiado (lançamento por `--autostart`), `RestoreMainWindow` mostra uma `MessageBox` modal dentro do callback de conclusão da captura, quando `_captureInFlight` já é falso (reentrância possível). É o mesmo débito "aviso de atalho na primeira captura tradicional após autostart".
+
+## 83.4 Validação manual pendente
+
+Não há registro, nesta seção, de validação manual consolidada da beta.6. Dependem do usuário:
+- duas execuções reais (restauração, instância minimizada, na bandeja e em encerramento);
+- apresentação da janela após a captura;
+- Configurações por teclado (Esc durante e fora de uma gravação);
+- temas claro e escuro;
+- leitor de tela e regiões dinâmicas;
+- monitores pequenos e escalas altas.
+
+## 83.5 Débitos conhecidos (não são objetivos obrigatórios da beta.7)
+
+- **Abertos de §79:** R1, R4 (agravado por A1), R5, R6, R7, R9, R10 e R11.
+- **Do M-UX4** (`ui.md` §10):
+  - o ajuste à área de trabalho considera só o monitor primário;
+  - o feedback inline não desaparece sozinho;
+  - tamanho e posição da janela não são lembrados;
+  - pontuação diferente entre o toast e a janela ("Imagem copiada." / "Imagem copiada!");
+  - o `AccentButtonStyle` compartilhado deixa os botões de destaque 2 DIP mais baixos nas Configurações e na primeira execução;
+  - o contraste do botão de destaque desabilitado precisa de investigação;
+  - pequenos refinamentos visuais no histórico e nos estados vazios.
+- **Da revisão:** A2, A3 e o aviso de atalho modal depois do `--autostart`.
+- **Ainda válidos de §81.5:** `StartupApproved` não é lido; duas cópias disputam a entrada do `Run`; a recusa pela bandeja com o arquivo parcialmente não compreendido; versões misturadas.
+
+## 83.6 Ponto de partida da beta.7 (prioridades identificadas, não decisões)
+
+Prioridades levantadas na revisão consolidada. Nenhuma foi aprovada como missão nem implementada; cada uma passa pelo processo de §7 do `CLAUDE.md`.
+
+1. **R4 + A1 — retry do Modo Direto** (recomendado primeiro, porque são relacionados). A nova tentativa deve preservar a ação original e nunca converter em silêncio uma captura do Modo Direto em tradicional, mantendo a regra de que o Modo Direto não apresenta a janela principal.
+2. **A2 — restauração durante o startup.** Investigar uma forma confiável de preservar ou repetir um pedido que chega antes de a `MainWindow` existir.
+3. **A3 — coerência entre imagem e texto.** Investigar como manter sincronizado o que a janela principal apresenta depois de uma ação do Modo Direto.
+
+Os demais débitos de §83.5 seguem a sequência e as decisões pendentes já registradas no `CLAUDE.md` §11–§12.
