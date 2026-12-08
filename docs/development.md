@@ -3422,7 +3422,7 @@ Nenhum destes cenários foi executado:
 
 # 86. beta.7 / M-REL3 — foco da janela restaurada por uma segunda execução
 
-Implementado, revisado e **commitado localmente** em `f8a6a93849aaf4092a8f4ea342406f168bb61aab` (`fix: let the running instance take the foreground on a second launch`, pai `2431d0a`). No momento deste registro, **sem push**: `main` está um commit à frente de `origin/main`. Sem tag, sem release, versão inalterada (`0.1.0-beta.5`). Trata a observação 1 de §85.5.
+Implementado, revisado e **publicado em `origin/main`**: implementação em `f8a6a93849aaf4092a8f4ea342406f168bb61aab` (`fix: let the running instance take the foreground on a second launch`, pai `2431d0a`) e documentação em `c95f1487876396dfa4cb2eaa45bd83f89dc8166e` (`docs: document M-REL3 foreground handoff`), enviados com `git push origin main` (`2431d0a..c95f148`, sem force). Depois do push, `main` e `origin/main` estão sincronizados em `c95f148`. Sem tag, sem release, versão inalterada (`0.1.0-beta.5`). Trata a observação 1 de §85.5.
 
 ## 86.1 Problema
 
