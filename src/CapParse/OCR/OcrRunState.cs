@@ -70,6 +70,20 @@ public sealed class OcrRunState
     }
 
     /// <summary>
+    /// Forgets the current result because the image it described was
+    /// replaced by one that is not recognized (a direct image action): the
+    /// state returns to <see cref="OcrPhase.Idle"/> without text, and a run
+    /// still in flight — it was reading the previous image — becomes stale,
+    /// so it can no longer complete or fail the state.
+    /// </summary>
+    public void Reset()
+    {
+        _runId++;
+        Phase = OcrPhase.Idle;
+        Text = string.Empty;
+    }
+
+    /// <summary>
     /// Marks this run as finished with <paramref name="result"/>. An image
     /// without text is the valid <see cref="OcrPhase.NoText"/> outcome.
     /// </summary>

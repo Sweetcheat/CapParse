@@ -134,6 +134,52 @@ public class OcrRunStateTests
         Assert.True(third > second);
     }
 
+    // A3: a crop that is not recognized (a direct image action) replaces
+    // the image; the previous text must not keep being shown or copied as
+    // if it belonged to the new image.
+    [Fact]
+    public void Reset_AfterSucceededRun_DropsTextAndCopy()
+    {
+        var state = new OcrRunState();
+        var runId = state.BeginRun();
+        state.CompleteRun(runId, Result("texto da imagem anterior"));
+
+        state.Reset();
+
+        Assert.Equal(OcrPhase.Idle, state.Phase);
+        Assert.Empty(state.Text);
+        Assert.False(state.CanCopy);
+    }
+
+    [Fact]
+    public void Reset_InvalidatesARunInFlight()
+    {
+        var state = new OcrRunState();
+        var runInFlight = state.BeginRun();
+
+        state.Reset();
+
+        // The run was recognizing the previous image: neither its text nor
+        // its failure may be attributed to the new one.
+        Assert.False(state.CompleteRun(runInFlight, Result("antigo")));
+        Assert.False(state.FailRun(runInFlight));
+        Assert.Equal(OcrPhase.Idle, state.Phase);
+        Assert.Empty(state.Text);
+    }
+
+    [Fact]
+    public void BeginRun_AfterReset_CompletesNormally()
+    {
+        var state = new OcrRunState();
+        state.Reset();
+
+        var runId = state.BeginRun();
+
+        Assert.True(state.CompleteRun(runId, Result("novo")));
+        Assert.Equal(OcrPhase.Succeeded, state.Phase);
+        Assert.Equal("novo", state.Text);
+    }
+
     [Fact]
     public void UnknownRunId_IsRejected()
     {

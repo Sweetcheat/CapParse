@@ -783,6 +783,17 @@ public partial class App : Application
                 if (_lastCapture.Complete(selection, crop))
                 {
                     _lastOcrResult = null;
+
+                    // The text described the image just replaced. A crop
+                    // that is recognized starts a run right below (which
+                    // publishes again); one that is not (a direct image
+                    // action) must not leave the previous text shown and
+                    // copiable next to the new image.
+                    _ocrState.Reset();
+                    if (!IsShuttingDown)
+                    {
+                        PublishOcrState();
+                    }
                 }
 
                 // The action this capture was started with rides in this
