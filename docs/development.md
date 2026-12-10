@@ -3269,7 +3269,7 @@ Veredito: aprovado com ressalvas, sem bloqueador. Achados, nenhum corrigido:
 
 - **A1 (P2, confirmado no código).** É o R4 agravado. Depois de uma falha de captura do Modo Direto, o OK do diálogo chama `StartCapture()` sem a ação (`App.xaml.cs`, bloco de falha de `StartCapture`). A nova tentativa corre como captura tradicional e, desde o M-UX1, também mostra "Captura pronta" e apresenta a janela principal: o Modo Direto passa a abrir a janela.
 - **A2 (P3, confirmado no código).** O listener de restauração é criado logo depois do mutex e antes da `MainWindow`. Um sinal nesse intervalo é aceito, mas `RestoreMainWindow` não faz nada (`_mainWindow` nulo), e a segunda execução sai sem efeito visível.
-- **A3 (P3, pré-existente).** Uma ação do Modo Direto substitui a imagem de `LastCapture` sem `PublishOcrState()`. A janela continua mostrando o texto anterior, e os botões de imagem passam a agir sobre o crop do Modo Direto.
+- **A3 (P3, pré-existente).** Uma ação do Modo Direto substitui a imagem de `LastCapture` sem `PublishOcrState()`. A janela continua mostrando o texto anterior, e os botões de imagem passam a agir sobre o crop do Modo Direto. *(Corrigido na M-REL4, `77262b9`; ver §87.)*
 - Observado também: com um aviso de atalho adiado (lançamento por `--autostart`), `RestoreMainWindow` mostra uma `MessageBox` modal dentro do callback de conclusão da captura, quando `_captureInFlight` já é falso (reentrância possível). É o mesmo débito "aviso de atalho na primeira captura tradicional após autostart".
 
 ## 83.4 Validação manual pendente
@@ -3293,7 +3293,7 @@ Não há registro, nesta seção, de validação manual consolidada da beta.6. D
   - o `AccentButtonStyle` compartilhado deixa os botões de destaque 2 DIP mais baixos nas Configurações e na primeira execução;
   - o contraste do botão de destaque desabilitado precisa de investigação;
   - pequenos refinamentos visuais no histórico e nos estados vazios.
-- **Da revisão:** A2, A3 e o aviso de atalho modal depois do `--autostart`.
+- **Da revisão:** A2, A3 e o aviso de atalho modal depois do `--autostart`. *(Estado posterior: A2 não confirmado na M-REL2, §85; A3 corrigido na M-REL4, §87.)*
 - **Ainda válidos de §81.5:** `StartupApproved` não é lido; duas cópias disputam a entrada do `Run`; a recusa pela bandeja com o arquivo parcialmente não compreendido; versões misturadas.
 
 ## 83.6 Ponto de partida da beta.7 (prioridades identificadas, não decisões)
@@ -3302,7 +3302,7 @@ Prioridades levantadas na revisão consolidada. Nenhuma foi aprovada como missã
 
 1. **R4 + A1 — retry do Modo Direto** (recomendado primeiro, porque são relacionados). A nova tentativa deve preservar a ação original e nunca converter em silêncio uma captura do Modo Direto em tradicional, mantendo a regra de que o Modo Direto não apresenta a janela principal.
 2. **A2 — restauração durante o startup.** Investigar uma forma confiável de preservar ou repetir um pedido que chega antes de a `MainWindow` existir.
-3. **A3 — coerência entre imagem e texto.** Investigar como manter sincronizado o que a janela principal apresenta depois de uma ação do Modo Direto.
+3. **A3 — coerência entre imagem e texto.** Investigar como manter sincronizado o que a janela principal apresenta depois de uma ação do Modo Direto. *(Corrigido na M-REL4, `77262b9`; ver §87.)*
 
 Os demais débitos de §83.5 seguem a sequência e as decisões pendentes já registradas no `CLAUDE.md` §11–§12.
 
@@ -3479,3 +3479,59 @@ Relato do usuário, em 2026-12-08, depois da correção: **todos os cenários te
 - Com mais de um `CapParse.exe` na sessão, não há concessão.
 - A enumeração de processos roda a cada tentativa de sinal (no máximo 20, no caso sem resposta), e cada uma grava uma linha no trace quando ele está ativo.
 - A restauração durante uma captura (§85.5, item 2) continua fora do escopo e sem alteração.
+
+---
+
+# 87. beta.7 / M-REL4 — texto OCR desatualizado depois de uma ação do Modo Direto (A3)
+
+Implementado, testado, validado manualmente pelo usuário (cenários A–D) e commitado em `77262b9d90b084364c0bc276d5c2475fb79aa368` (`fix: drop the previous OCR text when a direct action replaces the image`, pai `bfaf2b3`). Esta documentação foi commitada em seguida, num commit separado. Sem tag, sem release, versão inalterada (`0.1.0-beta.5`). Trata A3 (§83.3).
+
+## 87.1 Problema
+
+Depois que um crop novo substituía a imagem, o texto OCR da captura anterior podia continuar visível e copiável na janela principal. Acontecia com as ações do Modo Direto que não reconhecem texto, "Copiar imagem" e "Salvar imagem": a janela seguia mostrando o texto antigo, "Copiar texto" copiava esse texto, e os botões de imagem já agiam sobre o crop novo.
+
+## 87.2 Causa
+
+A janela apresenta dois estados distintos do `App`: a imagem vem de `_lastCapture` (`LastCapture`), e o texto, a fase e o "Copiar texto" vêm de `_ocrState` (`OcrRunState`). No callback de conclusão da sessão em `App.StartCapture`, um crop novo substituía `_lastCapture` e zerava `_lastOcrResult`, mas não mexia em `_ocrState`, que só muda quando uma execução de OCR começa (`BeginRun`). A captura tradicional e "OCR + copiar texto" iniciam uma execução logo em seguida, por isso ficavam coerentes; as ações só de imagem não iniciam, e nada era publicado à janela.
+
+Consequência adicional pela leitura do código: um OCR anterior ainda em execução podia concluir depois e gravar, como resultado atual, o texto da imagem já substituída.
+
+## 87.3 Correção
+
+- **`OCR/OcrRunState.cs`**: novo `Reset()`. Volta a fase para `Idle`, descarta o texto e incrementa o id de execução, de modo que uma execução ainda em andamento fica obsoleta: `CompleteRun` e `FailRun` com o id dela devolvem `false` e não alteram o estado.
+- **`App.xaml.cs`**, callback de conclusão em `StartCapture`: quando `_lastCapture.Complete` aceita um crop novo, chama `_ocrState.Reset()` e publica o estado (`PublishOcrState()`), exceto durante o encerramento, como no caminho de falha de `RunRecognitionAsync`.
+- O OCR anterior não é cancelado: ele apenas não pode mais alterar o estado nem gravar histórico. O cancelamento e o descarte do crop durante o OCR continuam sendo assunto do R5, que segue aberto.
+- Na captura tradicional e em "OCR + copiar texto", a execução nova começa logo depois do `Reset`, no mesmo callback; a única diferença é uma publicação a mais, imediatamente substituída pela fase `Processing`.
+- Sem alteração: `LastCapture`, captura, retry (§84), troca de foco (§86), modos, histórico e textos da interface.
+
+## 87.4 Comportamento esperado
+
+Depois de "Copiar imagem" ou "Salvar imagem" no Modo Direto, a janela principal mostra "Ainda não há resultado." (`ResultStatus.Idle`), o texto anterior é descartado, "Copiar texto" fica desabilitado, e "Copiar imagem" e "Salvar imagem" agem sobre o crop novo. O histórico da sessão não muda. A frase reaproveita a mensagem existente da fase `Idle`; uma frase própria para "imagem sem reconhecimento" seria decisão de produto, não tomada nesta missão.
+
+## 87.5 Testes automatizados
+
+- `tests/CapParse.Tests/OcrRunStateTests.cs`, 3 casos novos:
+  - `Reset_AfterSucceededRun_DropsTextAndCopy`: depois de um resultado com texto, `Reset` deixa a fase `Idle`, sem texto e sem cópia;
+  - `Reset_InvalidatesARunInFlight`: uma execução iniciada antes do `Reset` não consegue mais concluir nem falhar o estado;
+  - `BeginRun_AfterReset_CompletesNormally`: uma execução nova depois do `Reset` conclui normalmente.
+- Antes da correção os testes não compilavam (`CS1061`: o método não existia).
+- Resultados: `OcrRunStateTests` **13/13**; suíte **1134/1134 Debug** e **1116/1116 Release** (+3 sobre §86.5). O Release foi compilado normalmente em `bin/Release`.
+- Classes excluídas, por registrarem hotkeys globais reais: `GlobalHotkeyTests`, `GlobalHotkeyStaleMessageTests` e `HotkeyRecordingTests`.
+
+## 87.6 Validação manual
+
+Executada pelo usuário no build Debug com perfil isolado (marcador `CapParse.isolated`, sem tocar no `settings.json` real nem no Registro), depois da correção. O agente não executou o aplicativo.
+
+| Cenário | Resultado |
+|---|---|
+| A — captura tradicional com texto; texto exibido e "Copiar texto" funcionando | aprovado |
+| B — Modo Direto, "Copiar imagem" depois de um texto exibido; janela sem o texto antigo, "Ainda não há resultado.", "Copiar texto" desabilitado, "Copiar imagem" com o crop novo | aprovado |
+| C — o mesmo com "Salvar imagem"; arquivo salvo com o crop novo | aprovado |
+| D — Modo Direto, "OCR + copiar texto"; texto novo exibido e copiável | aprovado |
+| E — OCR anterior ainda em execução quando uma ação só de imagem substitui o crop | **não reproduzido; não validado manualmente** |
+
+## 87.7 Limitações
+
+- A suíte não instancia `App`, então a chamada em `App.StartCapture` não tem teste automatizado de integração; os testes cobrem diretamente `OcrRunState`. A ligação foi verificada pela revisão do diff e pela validação manual A–D.
+- O cenário E só é coberto pelo teste `Reset_InvalidatesARunInFlight`. Nenhum mecanismo para forçar lentidão do OCR foi introduzido.
+- O comentário de `OcrPhase.Idle` no código ("No capture has produced a result yet") não menciona que a fase também volta depois de um `Reset`; não foi alterado nesta missão.
