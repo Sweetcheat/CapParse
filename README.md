@@ -11,7 +11,7 @@
 
 Utilitário desktop para Windows, **local-first**: capture uma região da tela e transforme o conteúdo visual em texto utilizável. O OCR roda 100% localmente, sem conta e sem nuvem.
 
-> **Estado atual:** o projeto está em desenvolvimento ativo. O pacote publicado é o **beta (pre-release)** [`v0.1.0-beta.5`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5) — **iniciar com o Windows** (sempre minimizado na bandeja), item **Abrir CapParse** na bandeja, dica de atalhos coerente com o modo em vigor, primeira execução que aplica de fato o modo escolhido e proteções na gravação das configurações. Os itens marcados "(a partir da `v0.1.0-beta.5`)" abaixo não existem nos pacotes anteriores; a [`v0.1.0-beta.4`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.4) trouxe o **Modo Direto**, a **confirmação visual própria** (toast) e o **tooltip do ícone da bandeja** com o último resultado — veja as [limitações conhecidas](#limitações-conhecidas), [Iniciar com o Windows](#iniciar-com-o-windows) e [Modo Direto](#modo-direto).
+> **Estado atual:** o projeto está em desenvolvimento ativo. O pacote publicado é o **beta** [`v0.1.0-beta.5`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5) — **iniciar com o Windows** (sempre minimizado na bandeja), item **Abrir CapParse** na bandeja, dica de atalhos coerente com o modo em vigor, primeira execução que aplica de fato o modo escolhido e proteções na gravação das configurações. Os itens marcados "(a partir da `v0.1.0-beta.5`)" abaixo não existem nos pacotes anteriores; a [`v0.1.0-beta.4`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.4) trouxe o **Modo Direto**, a **confirmação visual própria** (toast) e o **tooltip do ícone da bandeja** com o último resultado — veja as [limitações conhecidas](#limitações-conhecidas), [Iniciar com o Windows](#iniciar-com-o-windows) e [Modo Direto](#modo-direto).
 
 [Português](#português) | [English](#english)
 
@@ -68,7 +68,7 @@ O CapParse segue o conceito **Capture → Understand → Act**:
 
 ### Como executar a beta 5
 
-1. Baixe o arquivo `.zip` da [release `v0.1.0-beta.5`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5) (pre-release; [link direto para o ZIP](https://github.com/Sweetcheat/CapParse/releases/download/v0.1.0-beta.5/CapParse-v0.1.0-beta.5-win-x64.zip)) e extraia em uma pasta (por exemplo, `CapParse`);
+1. Baixe o arquivo `.zip` da [release `v0.1.0-beta.5`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5) ([link direto para o ZIP](https://github.com/Sweetcheat/CapParse/releases/download/v0.1.0-beta.5/CapParse-v0.1.0-beta.5-win-x64.zip)) e extraia em uma pasta (por exemplo, `CapParse`);
 2. Se o Windows avisar (SmartScreen), clique em **Mais informações** → **Executar assim mesmo** — o pacote não é assinado digitalmente;
 3. Execute `CapParse.exe`;
 4. O aplicativo fica minimizado na bandeja do sistema. Pressione `Ctrl + Shift + X` para capturar, arraste para selecionar a região e solte o botão do mouse;
@@ -188,7 +188,7 @@ MIT — veja [LICENSE](LICENSE).
 
 ### What is CapParse
 
-> **Current state:** the project is under active development. The published package is the **beta (pre-release)** [`v0.1.0-beta.5`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5) — **start with Windows** (always minimized to the tray), an **Abrir CapParse** (open) item in the tray, a shortcut hint that matches the mode in force, a first run that really applies the chosen mode, and protections when the settings are saved. The items marked "(from `v0.1.0-beta.5`)" below do not exist in earlier packages; [`v0.1.0-beta.4`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.4) introduced the **Direct Mode**, the app's own confirmation **toast** and the **tray tooltip** with the last result — see the [known limitations](#known-limitations), [Start with Windows](#start-with-windows) and [Direct Mode](#direct-mode).
+> **Current state:** the project is under active development. The published package is the **beta** [`v0.1.0-beta.5`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5) — **start with Windows** (always minimized to the tray), an **Abrir CapParse** (open) item in the tray, a shortcut hint that matches the mode in force, a first run that really applies the chosen mode, and protections when the settings are saved. The items marked "(from `v0.1.0-beta.5`)" below do not exist in earlier packages; [`v0.1.0-beta.4`](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.4) introduced the **Direct Mode**, the app's own confirmation **toast** and the **tray tooltip** with the last result — see the [known limitations](#known-limitations), [Start with Windows](#start-with-windows) and [Direct Mode](#direct-mode).
 
 CapParse is a local-first Windows desktop utility built around **Capture → Understand → Act**:
 
@@ -236,7 +236,7 @@ CapParse is a local-first Windows desktop utility built around **Capture → Und
 
 ### Running beta 5
 
-1. Download the `.zip` from the [`v0.1.0-beta.5` release](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5) (pre-release; [direct ZIP link](https://github.com/Sweetcheat/CapParse/releases/download/v0.1.0-beta.5/CapParse-v0.1.0-beta.5-win-x64.zip)) and extract it to a folder (e.g. `CapParse`);
+1. Download the `.zip` from the [`v0.1.0-beta.5` release](https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5) ([direct ZIP link](https://github.com/Sweetcheat/CapParse/releases/download/v0.1.0-beta.5/CapParse-v0.1.0-beta.5-win-x64.zip)) and extract it to a folder (e.g. `CapParse`);
 2. If Windows warns you (SmartScreen), click **More info** → **Run anyway** — the package is not digitally signed;
 3. Run `CapParse.exe`;
 4. The app lives in the system tray. Press `Ctrl + Shift + X` to capture, drag to select the region and release the mouse button;

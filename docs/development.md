@@ -1231,7 +1231,7 @@ Esta seção é o ponto de entrada de uma nova sessão. Reescrita na consolidaç
 
 ## 50.2 Estado do repositório (atualizado na preparação da beta.4 — §78)
 
-> **Estado vigente (2026-12-02):** esta subseção é histórica até a beta.4. Desde então, a beta.4 foi publicada (tag `v0.1.0-beta.4` → `9c3ec63`, `a859dee` marca a publicação) e foram publicados em `origin/main`: R2 (`54e49e1`), R3 (`7e456b4`) e as Missões 08 e 09 (código em `cd0831d`, documentação em `7a78b36`). Esse conjunto foi publicado como **`v0.1.0-beta.5`** (pre-release, tag `v0.1.0-beta.5` → `ce35241`, 2026-12-02; dados do pacote em §82). Ver §79–§82.
+> **Estado vigente (2026-12-02):** esta subseção é histórica até a beta.4. Desde então, a beta.4 foi publicada (tag `v0.1.0-beta.4` → `9c3ec63`, `a859dee` marca a publicação) e foram publicados em `origin/main`: R2 (`54e49e1`), R3 (`7e456b4`) e as Missões 08 e 09 (código em `cd0831d`, documentação em `7a78b36`). Esse conjunto foi publicado como **`v0.1.0-beta.5`** (pre-release na data deste registro; marcada como estável na conferência de 2026-12-11, ver §82.1; tag `v0.1.0-beta.5` → `ce35241`, 2026-12-02; dados do pacote em §82). Ver §79–§82.
 
 - Branch: `main`; HEAD local = `origin/main` = `df87fdf` (docs: update README and development documentation) — os três commits das Etapas 1/2 (`07fa7ea`, `632c671`, `df87fdf`) foram **publicados** em `origin/main` (push de 2026-10-28).
 - Working tree: **limpo ao iniciar a sessão da beta.4**; a sessão atual (preparação da v0.1.0-beta.4, §78) altera apenas `src/CapParse/CapParse.csproj` (bump de versão), `README.md` e `docs/development.md` — commitado no commit de preparação da beta.4 (mensagem `chore: prepare beta.4 release`), sem push.
@@ -3214,12 +3214,12 @@ Roteiro usado no perfil isolado de Debug (o `Run` real não é tocado; a entrada
 
 # 82. Publicação da v0.1.0-beta.5
 
-Publicada em 2026-12-02 como **pre-release**. Contém R2, R3 e as Missões 08 e 09 (§79–§81).
+Publicada em 2026-12-02 e registrada na época como **pre-release**; em 2026-12-11 a release está marcada como **estável** e **"Latest"** no GitHub (ver §82.1). Contém R2, R3 e as Missões 08 e 09 (§79–§81).
 
 ## 82.1 Dados da publicação
 
 - **Tag:** `v0.1.0-beta.5`, anotada (objeto `17e4499`) → commit de preparação `ce35241` (`chore: prepare beta.5 release`), o mesmo registrado no binário (`ProductVersion` `0.1.0-beta.5+ce35241c4116de904830e382110647afd7832b23`).
-- **Release:** https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5 — nome `CapParse v0.1.0-beta.5`, `prerelease: true`, `draft: false`, `published_at` `2026-12-02T13:11:58Z` (API pública do GitHub). A release foi criada pelo usuário pela interface web (o GitHub CLI não está instalado neste ambiente). Ela foi publicada inicialmente como estável e marcada como pre-release em seguida, também pelo usuário; a API confirmou `prerelease: true` antes do registro desta seção.
+- **Release:** https://github.com/Sweetcheat/CapParse/releases/tag/v0.1.0-beta.5 — nome `CapParse v0.1.0-beta.5`, `prerelease: true`, `draft: false`, `published_at` `2026-12-02T13:11:58Z` (API pública do GitHub). A release foi criada pelo usuário pela interface web (o GitHub CLI não está instalado neste ambiente). Ela foi publicada inicialmente como estável e marcada como pre-release em seguida, também pelo usuário; a API confirmou `prerelease: true` antes do registro desta seção. *(Estado posterior, conferido em 2026-12-11 na M-CLEAN4: a release está publicada como **estável**. A página pública responde HTTP 200 e exibe o rótulo "Latest", sem o rótulo "Pre-release"; a API pública devolve `prerelease: false` e `draft: false`, e `releases/latest` devolve `v0.1.0-beta.5`. A marcação de pre-release registrada acima não está mais em vigor, e a documentação que descrevia a beta.5 como pre-release ficou divergente da classificação publicada; não se sabe quem nem quando alterou a marcação. Nada foi alterado no GitHub.)*
 - **Pacote:** `CapParse-v0.1.0-beta.5-win-x64.zip`, 104.778.470 bytes, SHA-256 `0d6a4e86a6a4f4193a26a61ae88a87ed340aa7e99baa7cd31f85fac5f900e7dc`. O asset da release tem estado `uploaded`, o mesmo tamanho e o `digest` `sha256:` igual ao pacote local. Download: https://github.com/Sweetcheat/CapParse/releases/download/v0.1.0-beta.5/CapParse-v0.1.0-beta.5-win-x64.zip
 
 ## 82.2 Pacote
@@ -3232,7 +3232,7 @@ Publicada em 2026-12-02 como **pre-release**. Contém R2, R3 e as Missões 08 e 
 
 ## 82.3 Documentação
 
-- README (PT/EN): beta.5 como pacote publicado (pre-release), selo, "Como executar a beta 5" / "Running beta 5" com os links da release e do ZIP e o SHA-256; a beta.4 permanece citada com o seu SHA-256.
+- README (PT/EN): beta.5 como pacote publicado (pre-release) *(rótulo retirado do README em 2026-12-11, na M-DOC1, por divergir da classificação publicada; ver §82.1)*, selo, "Como executar a beta 5" / "Running beta 5" com os links da release e do ZIP e o SHA-256; a beta.4 permanece citada com o seu SHA-256.
 - Notas da release (PT/EN) publicadas na própria release: novidades, correções, limitações conhecidas, instruções de execução e atualização, tamanho e SHA-256.
 
 ---
