@@ -3265,11 +3265,11 @@ Detalhes de comportamento: `ui.md` (§4 bandeja, §8 cancelamento, §10 janela p
 
 ## 83.3 Revisão consolidada (2026-12-08)
 
-Veredito: aprovado com ressalvas, sem bloqueador. Achados, nenhum corrigido:
+Veredito: aprovado com ressalvas, sem bloqueador. Achados como identificados na revisão, nenhum corrigido naquele momento (o estado posterior, quando houver, vem anotado no item):
 
 - **A1 (P2, confirmado no código).** É o R4 agravado. Depois de uma falha de captura do Modo Direto, o OK do diálogo chama `StartCapture()` sem a ação (`App.xaml.cs`, bloco de falha de `StartCapture`). A nova tentativa corre como captura tradicional e, desde o M-UX1, também mostra "Captura pronta" e apresenta a janela principal: o Modo Direto passa a abrir a janela.
 - **A2 (P3, confirmado no código).** O listener de restauração é criado logo depois do mutex e antes da `MainWindow`. Um sinal nesse intervalo é aceito, mas `RestoreMainWindow` não faz nada (`_mainWindow` nulo), e a segunda execução sai sem efeito visível.
-- **A3 (P3, pré-existente).** Uma ação do Modo Direto substitui a imagem de `LastCapture` sem `PublishOcrState()`. A janela continua mostrando o texto anterior, e os botões de imagem passam a agir sobre o crop do Modo Direto. *(Corrigido na M-REL4, `77262b9`; ver §87.)*
+- **A3 (P3, pré-existente).** Uma ação do Modo Direto substitui a imagem de `LastCapture` sem `PublishOcrState()`. A janela continua mostrando o texto anterior, e os botões de imagem passam a agir sobre o crop do Modo Direto. *(Estado posterior: A3 corrigido em `77262b9`, registrado e publicado na M-REL4; ver §87.)*
 - Observado também: com um aviso de atalho adiado (lançamento por `--autostart`), `RestoreMainWindow` mostra uma `MessageBox` modal dentro do callback de conclusão da captura, quando `_captureInFlight` já é falso (reentrância possível). É o mesmo débito "aviso de atalho na primeira captura tradicional após autostart".
 
 ## 83.4 Validação manual pendente
@@ -3485,6 +3485,10 @@ Relato do usuário, em 2026-12-08, depois da correção: **todos os cenários te
 # 87. beta.7 / M-REL4 — texto OCR desatualizado depois de uma ação do Modo Direto (A3)
 
 Implementado, testado, validado manualmente pelo usuário (cenários A–D) e commitado em `77262b9d90b084364c0bc276d5c2475fb79aa368` (`fix: drop the previous OCR text when a direct action replaces the image`, pai `bfaf2b3`). Esta documentação foi commitada em seguida, num commit separado. Sem tag, sem release, versão inalterada (`0.1.0-beta.5`). Trata A3 (§83.3).
+
+**Identificação da etapa.** A correção foi implementada, testada e validada manualmente na missão do A3; "M-REL4" identifica a etapa de conclusão documental e publicação dessa correção. As referências a "M-REL4" nesta seção e nas anotações de §83 apontam para esse conjunto.
+
+**Publicação.** Implementação em `77262b9d90b084364c0bc276d5c2475fb79aa368` e documentação em `b0aa8787c055586fcf3fbe5cbb064000beda1ac4` (`docs: record A3 stale OCR state fix`, pai `77262b9`), ambos publicados em `origin/main` com `git push origin main` (`bfaf2b3..b0aa878`, sem force). Depois desse push, `main` = `origin/main` = `b0aa878`. Este registro de publicação foi acrescentado num commit documental posterior.
 
 ## 87.1 Problema
 
