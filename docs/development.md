@@ -3633,3 +3633,55 @@ Executada pelo usuário em 2026-12-14, depois da correção. O agente não execu
 |---|---|
 | 1 — Modo Tradicional: copiar o texto pela janela de resultado e colar em outro aplicativo; o texto chega inteiro, sem caracteres a mais no fim | aprovado |
 | 2 — Modo Direto: "OCR + copiar texto" e colar em outro aplicativo; o mesmo resultado | aprovado |
+
+# 90. beta.7 / M-BETA7-R1A — import inexistente no diagnóstico do clipboard (R1-A)
+
+Implementado e testado automaticamente sobre `32d966e`; **não commitado** quando esta seção foi escrita. Sem tag, sem release, versão inalterada (`0.1.0-beta.5`). Trata R1-A (`CLAUDE.md` §11, achado R1 das Missões 01 e 02; segundo item da sequência proposta em §12, depois da R6). R1-B e R5 ficaram fora. Validado manualmente pelo usuário em 2026-12-14, nos dois cenários de regressão de §90.7; revisão independente em §90.6.
+
+## 90.1 Definição registrada
+
+O único registro de R1 no repositório é a tabela de achados do `CLAUDE.md` §11: "`Win32TextClipboard`: P/Invoke `GetOpenClipboard` inexistente (A) e retry condicionado a uma espera que `OpenClipboard` não faz (B)", estado "Aberto (reproduzido)". O relatório original das Missões 01 e 02 não está neste repositório e não foi consultado. R1-A é a parte (A); a parte (B) é a R1-B.
+
+## 90.2 Diagnóstico
+
+- `Win32TextClipboard` declarava `[DllImport("user32.dll")] GetOpenClipboard()`. O `user32.dll` não exporta essa função; a API documentada é `GetOpenClipboardWindow`, que devolve a janela que está com o clipboard aberto. O import foi introduzido em `632c671` como diagnóstico do trace (§76.3).
+- Um P/Invoke só é resolvido na primeira chamada. A chamada ficava dentro da string interpolada do `Trace`, no laço de abertura de `WriteUtf16Text`, e a string é montada **mesmo com o trace desligado**.
+- Consequência, pela leitura do código: na primeira falha de `OpenClipboard`, a montagem da mensagem lançava `EntryPointNotFoundException` antes de `ShouldRetryOpen`. A falha do clipboard (`ExternalException` com o erro Win32) era substituída por essa exceção, a decisão de retry nunca rodava, e a linha de diagnóstico nunca chegava ao trace.
+- Efeito visível: o `OcrTextCopier` captura qualquer exceção e mostra a mesma mensagem de falha ("A área de transferência pode estar em uso…"), então a interface não mudava. O que se perdia era a nova tentativa prevista para uma falha lenta e o registro do erro Win32 no trace (que mostrava a `EntryPointNotFoundException`).
+- Reproduzido por teste (§90.5): `Marshal.Prelink` falhou só para `GetOpenClipboard` entre todos os imports da classe.
+
+## 90.3 Correção
+
+- **`src/CapParse/UI/Win32TextClipboard.cs`**: o import inexistente foi substituído por `GetOpenClipboardWindow` e `GetWindowThreadProcessId` (ambos exportados pelo `user32.dll`). O novo método privado `DescribeClipboardOpener()` devolve "window 0x… (pid N)" ou "no window", e é ele que entra na linha do trace. Se a janela for destruída entre as duas chamadas, `GetWindowThreadProcessId` devolve 0 e o texto diz "pid unknown" (ajuste feito na revisão independente, §90.6).
+- O diagnóstico mantém a intenção original (identificar o processo que está com o clipboard aberto), agora pela janela. Quando quem abriu não usou janela, ou o clipboard já não está aberto, nenhum processo pode ser nomeado: o texto diz "no window" e não infere "dono morto".
+- Os comentários que atribuíam a `GetOpenClipboard` um significado (PID do dono vivo; 0 como assinatura de dono morto) foram corrigidos. Um comentário novo registra que a mensagem é montada com o trace desligado e por isso não pode lançar.
+- Sem alteração: a política de abertura (`ShouldRetryOpen`, `FastFailLimitMilliseconds`, `MaxOpenAttempts`), a leitura do erro Win32 (continua imediatamente depois do `OpenClipboard`, antes do diagnóstico), o preenchimento do buffer (§89) e a posse do bloco.
+
+## 90.4 Relação com R1-B e R5
+
+- Com a R1-A corrigida, uma abertura que falha chega de fato a `ShouldRetryOpen`. A política dessa função é o assunto da R1-B: ela só repete falhas com erro 5 ou 1418 que demoraram pelo menos 100 ms, e o registro da R1 diz que `OpenClipboard` não faz a espera em que essa condição se apoia. Na contenção comum, que falha logo, continua não havendo nova tentativa. A R1-B segue aberta e depende da decisão do usuário sobre uma espera de até cerca de 300 ms na UI (`CLAUDE.md` §12).
+- A R5 (núcleo de OCR) não tem relação de código com esta correção.
+
+## 90.5 Testes automatizados
+
+- `tests/CapParse.Tests/OcrTextCopierWriterTests.cs`: `EveryWin32Import_BindsToAnExistingExport`. Ele percorre os métodos `[DllImport]` de `Win32TextClipboard` por reflexão e chama `Marshal.Prelink` em cada um, o que resolve o export sem chamar a função: nenhum clipboard é tocado. Exige pelo menos um import (não passa vazio) e lista os que não resolvem.
+- Antes da correção: falhou com `Collection: ["GetOpenClipboard"]`. Depois: passou. A classe `OcrTextCopierWriterTests` passou inteira (16/16).
+- Resultados: **1139/1139 Debug** e **1121/1121 Release** (+1 sobre §89.4). Build Release: 1 aviso e 0 erros, o `xUnit2020` em `OcrCollectionGeneratorTests.cs:80` (arquivo não alterado). Build Debug: 0 avisos reportados, por compilação incremental; o mesmo `xUnit2020` apareceu na compilação Debug feita na rodada filtrada que reproduziu a falha. Depois do ajuste da revisão (§90.6), as duas configurações foram recompiladas e testadas de novo: `OcrTextCopierWriterTests` 16/16, **1139/1139 Debug** e **1121/1121 Release**, com 0 avisos reportados nos dois builds, porque o projeto de testes não foi recompilado (a mudança foi num método privado).
+- Classes excluídas, por registrarem hotkeys globais reais: `GlobalHotkeyTests`, `GlobalHotkeyStaleMessageTests` e `HotkeyRecordingTests`.
+
+## 90.6 Limitações
+
+- O teste prova que todos os imports resolvem; não exercita uma falha real de `OpenClipboard`, que exigiria o clipboard real travado por outro processo.
+- `DescribeClipboardOpener` não tem teste próprio: só lê o estado do clipboard, e o resultado depende do desktop.
+- O agente não executou o aplicativo; o comportamento real foi verificado só pela validação manual do usuário (§90.7), que não exercita uma falha de abertura.
+- Revisão independente (M-BETA7-R1A-R): aprovada com ressalvas. Confirmou as declarações (DLL, entry points, tipos, sem `SetLastError` nos imports de diagnóstico, de modo que o erro Win32 lido antes não é afetado), que a mensagem não pode lançar, que o erro Win32 é lido antes do diagnóstico, que `ShouldRetryOpen` passa a receber a falha original, que a R1-B não foi antecipada e que o preenchimento da R6 não mudou. Ajuste feito: o retorno 0 de `GetWindowThreadProcessId` passou a ser tratado ("pid unknown") em vez de mostrar um PID 0. Ressalvas mantidas: o comentário do laço ainda associa falha rápida a "dono morto", inferência que pertence à R1-B; e a falha real de abertura continua sem teste automatizado.
+
+## 90.7 Validação manual
+
+Executada pelo usuário em 2026-12-14, no build Debug. O agente não executou o aplicativo.
+
+| Cenário | Resultado |
+|---|---|
+| 1 — Modo Tradicional: copiar o texto pela janela de resultado e colar em outro aplicativo | aprovado |
+| 2 — Modo Direto: "OCR + copiar texto" e colar em outro aplicativo | aprovado |
+| Opcional — com `CAPPARSE_TRACE` e um programa mantendo o clipboard aberto: falha com a mensagem habitual e trace "open attempt 1 failed … clipboard open by …", sem `EntryPointNotFoundException` | **não executado** |
