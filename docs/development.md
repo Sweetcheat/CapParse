@@ -3590,3 +3590,46 @@ Nenhuma foi feita nesta missão. Cenários possíveis, com perfil isolado e a co
 2. Com o aviso aberto, disparar outra captura pelo "Capturar" da bandeja (a combinação ocupada não chega ao CapParse): a captura deve funcionar, sem segundo aviso; o resultado final é o da segunda captura.
 3. Com o aviso aberto, escolher "Sair" na bandeja: o aviso fecha e o processo termina.
 4. No Modo Direto, lançar com `--autostart` e executar uma ação direta: nenhum aviso nem janela; o aviso só aparece ao abrir a janela pela bandeja.
+
+# 89. beta.7 / M-REL6 — terminador NUL do buffer `CF_UNICODETEXT` (R6)
+
+Implementado e testado automaticamente sobre `3ffd34e`; **não commitado** quando esta seção foi escrita. Sem tag, sem release, versão inalterada (`0.1.0-beta.5`). Trata R6 (`CLAUDE.md` §11; primeiro item da sequência proposta em §12). Validado manualmente pelo usuário em 2026-12-14, nos dois cenários de §89.6.
+
+## 89.1 Problema
+
+`Win32TextClipboard.WriteUtf16Text` alocava o bloco do `CF_UNICODETEXT` com `GlobalAlloc(GmemMoveable, (text.Length + 1) * 2)` e copiava apenas os caracteres do texto. O comentário afirmava que o `GlobalAlloc` zerava o bloco, mas `GmemMoveable` (`0x0002`) não inclui `GMEM_ZEROINIT`, e nenhum outro ponto da classe escrevia o terminador. Os 2 bytes finais ficavam com o conteúdo anterior da memória, e um leitor do clipboard podia ler além do texto.
+
+## 89.2 Confirmação
+
+Confirmado pela leitura do código e por teste: com o preenchimento antigo (só os caracteres) e um buffer pré-preenchido com `0xFF`, os quatro casos do teste novo falharam com `Expected: 0, Actual: -1` no terminador (`0xFFFF`).
+
+## 89.3 Correção
+
+- **`src/CapParse/UI/Win32TextClipboard.cs`**: o preenchimento do bloco travado foi extraído para `internal static WriteNulTerminatedUtf16(text, destination)`, no mesmo padrão de `ShouldRetryOpen` e `ResolveCallingThreadWindow`. Ele copia os caracteres e escreve o terminador explicitamente com `Marshal.WriteInt16(destination, chars.Length * 2, 0)`.
+- O comentário incorreto sobre o `GlobalAlloc` zerar o bloco foi removido.
+- Escrita explícita em vez de `GMEM_ZEROINIT`: a garantia fica no próprio código, não depende de uma flag de alocação e pode ser testada sem o clipboard real.
+- Fluxo preservado: abertura com retry, `EmptyClipboard`, `GlobalAlloc(GmemMoveable)`, `GlobalLock`, preenchimento, `GlobalUnlock`, `SetClipboardData` e a liberação do bloco nas falhas de `GlobalLock` e `SetClipboardData`. A classe e sua arquitetura não mudaram (decisão de `CLAUDE.md` §5).
+
+## 89.4 Testes automatizados
+
+- `tests/CapParse.Tests/OcrTextCopierWriterTests.cs`: `WriteNulTerminatedUtf16_DirtyBuffer_WritesTheTextAndTheTrailingNul`, com quatro casos: texto comum, um caractere, texto vazio e texto com CRLF, acentos e emoji (par substituto).
+- O teste usa memória não gerenciada própria (`Marshal.AllocHGlobal`) pré-preenchida com `0xFF` e confere o texto, o terminador e a leitura até o primeiro NUL. Nenhum clipboard real é usado, e nenhum gancho foi adicionado ao código de produção.
+- Os quatro casos falharam antes da correção (§89.2) e passaram depois.
+- Resultados: **1138/1138 Debug** e **1120/1120 Release** (+4 sobre §87.5). Build Debug: 0 avisos reportados e 0 erros, provavelmente por compilação incremental (não foi feita uma compilação limpa). Build Release: 1 aviso e 0 erros; o aviso é o `xUnit2020` em `OcrCollectionGeneratorTests.cs:80`, arquivo não alterado.
+- Classes excluídas, por registrarem hotkeys globais reais: `GlobalHotkeyTests`, `GlobalHotkeyStaleMessageTests` e `HotkeyRecordingTests`.
+
+## 89.5 Limitações
+
+- A chamada real a `SetClipboardData` com o buffer corrigido não tem teste automatizado; exigiria o clipboard real.
+- O agente não executou o aplicativo; o comportamento real foi verificado só pela validação manual do usuário (§89.6), que não substitui um teste automatizado.
+- R1-A, R1-B e R5 não foram tocados e continuam abertos.
+- Revisão independente (M-REL6-R): aprovada com ressalvas. Observações mantidas sem alteração: uma exceção durante o preenchimento não liberaria o bloco (forma preexistente, igual à do `Marshal.Copy` anterior, sem caminho realista com ponteiro e tamanho válidos); o teste cobre o método extraído, não a chamada em `WriteUtf16Text`, conferida pela revisão do diff e pela validação manual.
+
+## 89.6 Validação manual
+
+Executada pelo usuário em 2026-12-14, depois da correção. O agente não executou o aplicativo.
+
+| Cenário | Resultado |
+|---|---|
+| 1 — Modo Tradicional: copiar o texto pela janela de resultado e colar em outro aplicativo; o texto chega inteiro, sem caracteres a mais no fim | aprovado |
+| 2 — Modo Direto: "OCR + copiar texto" e colar em outro aplicativo; o mesmo resultado | aprovado |
