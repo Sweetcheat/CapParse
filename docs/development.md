@@ -3539,3 +3539,54 @@ Executada pelo usuário no build Debug com perfil isolado (marcador `CapParse.is
 - A suíte não instancia `App`, então a chamada em `App.StartCapture` não tem teste automatizado de integração; os testes cobrem diretamente `OcrRunState`. A ligação foi verificada pela revisão do diff e pela validação manual A–D.
 - O cenário E só é coberto pelo teste `Reset_InvalidatesARunInFlight`. Nenhum mecanismo para forçar lentidão do OCR foi introduzido.
 - O comentário de `OcrPhase.Idle` no código ("No capture has produced a result yet") não menciona que a fase também volta depois de um `Reset`; não foi alterado nesta missão.
+
+# 88. beta.7 / M-REL5 — aviso de atalho adiado dentro do callback de captura (A4 não confirmado como defeito)
+
+Missão só de diagnóstico, sobre `d4d4ec7`. Nenhum arquivo de código ou teste foi alterado, e o app não foi iniciado. Investiga a observação de §83.3 (aqui chamada A4): "com um aviso de atalho adiado (lançamento por `--autostart`), `RestoreMainWindow` mostra uma `MessageBox` modal dentro do callback de conclusão da captura, quando `_captureInFlight` já é falso (reentrância possível)". **Resultado (diagnóstico estático): reentrância possível pela leitura do código, mas defeito não confirmado: não foi encontrado estado inconsistente nem ação duplicada. Nada foi exercitado em execução real.** Nada foi "corrigido".
+
+## 88.1 Onde o aviso é acionado
+
+- `ShowStartupWarning` (`App.xaml.cs`): num lançamento por `--autostart` (`_launch.ShowWarningsNow` falso), o aviso de atalho do startup não é mostrado; fica em `_deferredStartupWarning`.
+- `RestoreMainWindow` mostra esse aviso uma única vez: limpa o campo **antes** de `MessageBox.Show(_mainWindow, …)`, e a chamada é a última instrução do método.
+- `RestoreMainWindow` é chamado pela bandeja (abrir, duplo clique), pelo pedido de restauração de uma segunda execução (§85) e pelo callback de conclusão da captura tradicional. Só este último está dentro do fluxo de captura.
+
+## 88.2 Sequência do fluxo (leitura do código)
+
+1. `StartCapture(action)`: guarda `_captureInFlight || IsShuttingDown`; `_captureInFlight = true`; captura GDI; `await FrozenOverlaySession.CreateAsync(...)`; depois, `_overlaySession = session.Closed ? null : session`.
+2. Seleção: `MonitorOverlayWindow.OnMouseLeftUp` libera a captura do mouse (`Mouse.Capture(null)`) e chama `EndDrag` → `Close` → `CloseCore`. `BeginDrag`/`EndDrag` são ignorados enquanto a sessão não está construída, e um `Esc` adiado não produz seleção: um crop só existe depois da construção, quando a continuação de `StartCapture` já rodou.
+3. `CloseCore`: marca `_closed`, fecha todas as janelas de overlay, recorta, descarta a captura e **por último** chama o callback. A sessão está totalmente desmontada antes do callback.
+4. Callback (`App.StartCapture`): `_overlaySession = null`; `_captureInFlight = false`; `LastCapture.Complete` + `OcrRunState.Reset()` + `PublishOcrState()` (M-REL4); `CaptureCompletionPolicy.Decide`.
+5. `ShowTraditionalResult`: `RecognizeCropAsync` (o OCR começa e devolve o controle no primeiro `await`), `ShowConfirmation`, `RestoreMainWindow` → `Show`/`Activate` → `MessageBox` modal com o aviso adiado. Depois que o modal fecha, só resta o `break` do `switch` e o retorno de `CloseCore`, `EndDrag` e `OnMouseLeftUp`: nenhum estado é lido nem escrito.
+
+## 88.3 Reentrância durante o modal
+
+- [Código + semântica do Win32] O laço de mensagens do `MessageBox` despacha as mensagens de todas as janelas da thread da UI. Só a `MainWindow` (dona) fica desabilitada: `WM_HOTKEY` (janela oculta do `GlobalHotkey`), o menu da bandeja e as operações do Dispatcher continuam sendo processados. Como `_captureInFlight` já é falso, **uma segunda captura pode começar com o aviso aberto**. Não foi exercitado em execução real.
+- Essa segunda captura é a mesma que a guarda já permite logo depois de qualquer captura concluída: a guarda cobre só a tentativa de captura (construção e overlays), não o OCR nem a apresentação. O OCR anterior é cancelado e superado pelo `runId`, como em qualquer captura nova durante um OCR (R5 continua aberto e não é específico deste caso).
+- O aviso não se repete: o campo já foi limpo, e o `RestoreMainWindow` da segunda captura só mostra e ativa a janela.
+- Não há código do primeiro callback depois do modal, e a primeira chamada de `StartCapture` já terminou (passo 2): a segunda sessão não pode ter `_overlaySession` sobrescrito pela primeira.
+- "Sair" durante o modal chama `Shutdown()`, que fecha a `MainWindow`, dona do aviso; pela leitura do código o modal termina e o encerramento segue as guardas de `IsShuttingDown`. A Missão 08 (cenário 1) validou esse mecanismo para o aviso do startup em lançamento manual; o caso do aviso dentro do callback de captura depois de `--autostart` não foi validado (cenário 3 de §88.6).
+- Efeito residual provável, sem impacto de estado e não observado: a imagem congelada da segunda captura pode incluir o aviso aberto (e eventualmente o toast, R9).
+
+## 88.4 Modos
+
+- **Tradicional:** é o único caminho em que o aviso aparece dentro do callback de captura, e apenas na primeira captura com crop depois de um `--autostart` com aviso pendente que ainda não foi mostrado pela bandeja ou por uma segunda execução.
+- **Direto:** `CaptureCompletion.RunDirectAction` nunca chama `RestoreMainWindow`, então o modal nunca está dentro do callback de uma captura direta. O aviso adiado só aparece pelas rotas da bandeja e da restauração, fora da captura.
+- **Sem aviso adiado** (lançamento manual, ou nenhum atalho ocupado no startup): a hipótese não se aplica; `RestoreMainWindow` não abre modal.
+- **Seleção cancelada ou vazia:** o callback não apresenta a janela, então não há modal.
+
+## 88.5 Conclusão e decisão
+
+- A4 classificado como **não confirmado como defeito**: a reentrância descrita em §83.3 é possível pela leitura do código (não exercitada), mas leva ao mesmo estado de uma captura iniciada logo depois de outra, que já é suportado.
+- Nenhuma mudança de código; nenhum teste novo (a suíte não instancia `App`, e a lógica envolvida não tem parte pura nova a testar). A suíte não foi executada nesta missão, porque nada no código mudou.
+- Continua como **débito de produto**, não de confiabilidade (§83.5): o aviso de atalho do `--autostart` aparece na primeira captura tradicional, sobre o resultado. Mudar quando ou como ele aparece é decisão de produto.
+- O retry de falha de captura (S6, §84.7) tem a mesma forma (modal com `_captureInFlight` falso) e continua fora do escopo.
+- A garantia depende de o aviso continuar sendo a última instrução de `RestoreMainWindow` e de nada no callback ser executado depois dele. Uma mudança futura nesses trechos precisa reavaliá-la.
+
+## 88.6 Validação manual pendente
+
+Nenhuma foi feita nesta missão. Cenários possíveis, com perfil isolado e a combinação de captura ocupada por outro processo no startup:
+
+1. Lançar com `--autostart`; fazer a primeira captura tradicional com crop: a janela aparece com "Reconhecendo…" e o aviso de atalho uma única vez.
+2. Com o aviso aberto, disparar outra captura pelo "Capturar" da bandeja (a combinação ocupada não chega ao CapParse): a captura deve funcionar, sem segundo aviso; o resultado final é o da segunda captura.
+3. Com o aviso aberto, escolher "Sair" na bandeja: o aviso fecha e o processo termina.
+4. No Modo Direto, lançar com `--autostart` e executar uma ação direta: nenhum aviso nem janela; o aviso só aparece ao abrir a janela pela bandeja.
