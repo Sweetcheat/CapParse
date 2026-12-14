@@ -103,12 +103,16 @@ public sealed class Win32TextClipboard : IRawTextClipboardWriter
     private static extern uint GetCurrentThreadId();
 
     /// <summary>
-    /// The process id of the process that currently has the clipboard
-    /// open, or 0 when no process has it open (the signature of an
-    /// unresponsive lock: a dead owner, a broken viewer chain).
+    /// The window that currently has the clipboard open, or
+    /// <see cref="IntPtr.Zero"/> when the clipboard is not open or was
+    /// opened without a window. user32 has no <c>GetOpenClipboard</c>
+    /// export: a declaration by that name failed on its first call (R1-A).
     /// </summary>
     [DllImport("user32.dll")]
-    private static extern uint GetOpenClipboard();
+    private static extern IntPtr GetOpenClipboardWindow();
+
+    [DllImport("user32.dll")]
+    private static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 
     private delegate bool EnumThreadWindowsProc(IntPtr hWnd, IntPtr lParam);
 
@@ -203,14 +207,17 @@ public sealed class Win32TextClipboard : IRawTextClipboardWriter
             // signature that discriminates a live locker (a slow failure,
             // after the system's lock-wait) from an unresponsive one (a
             // fast failure: a dead owner / a broken clipboard-viewer
-            // chain). GetOpenClipboard names the live locker's process
-            // (0 when there is no live opener — the unresponsive-lock
-            // signature), so a trace can point at the responsible
-            // process when the APIs allow it.
+            // chain). The window that holds the clipboard open, and its
+            // process, point at the responsible application when the
+            // opener used a window.
+            //
+            // The message is built even when tracing is off, so nothing
+            // in it may throw: a failure here would replace the clipboard
+            // failure and skip the retry decision below (R1-A).
             FrozenOverlaySession.Trace(
                 $"Win32TextClipboard: open attempt {attempt} failed in {openElapsed} ms " +
                 $"(window {windowLabel}, win32 error {error}, " +
-                $"clipboard open by pid {GetOpenClipboard()})");
+                $"clipboard open by {DescribeClipboardOpener()})");
 
             if (!ShouldRetryOpen(error, openElapsed, attempt))
             {
@@ -276,6 +283,27 @@ public sealed class Win32TextClipboard : IRawTextClipboardWriter
         {
             CloseClipboard();
         }
+    }
+
+    /// <summary>
+    /// Diagnostics only: the window that has the clipboard open and its
+    /// process id, or "no window" when the clipboard is not open or its
+    /// opener used none (no process can be named then). The window can be
+    /// destroyed between the two calls; GetWindowThreadProcessId then
+    /// returns 0 and the process is reported as unknown.
+    /// </summary>
+    private static string DescribeClipboardOpener()
+    {
+        var opener = GetOpenClipboardWindow();
+        if (opener == IntPtr.Zero)
+        {
+            return "no window";
+        }
+
+        var process = GetWindowThreadProcessId(opener, out var processId) == 0
+            ? "pid unknown"
+            : $"pid {processId}";
+        return $"window 0x{opener.ToInt64():X} ({process})";
     }
 
     /// <summary>

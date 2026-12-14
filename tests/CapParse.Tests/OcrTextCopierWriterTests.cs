@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Runtime.InteropServices;
 using CapParse.OCR;
 using CapParse.UI;
@@ -179,6 +180,41 @@ public class OcrTextCopierWriterTests
         // masked or delayed by the policy.
         Assert.False(Win32TextClipboard.ShouldRetryOpen(8, 1000, attempt: 1));
         Assert.False(Win32TextClipboard.ShouldRetryOpen(0, 1000, attempt: 1));
+    }
+
+    // ------------------------------------------------------------------
+    // The Win32 imports (R1-A): every P/Invoke of the writer must bind to
+    // an export that really exists. A missing entry point only fails when
+    // its call runs — for the diagnostics of the open loop, on the first
+    // failed open, where it replaced the clipboard failure and skipped the
+    // retry decision. Marshal.Prelink binds each import without calling
+    // it, so no clipboard is touched.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void EveryWin32Import_BindsToAnExistingExport()
+    {
+        var imports = typeof(Win32TextClipboard)
+            .GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+            .Where(method => method.GetCustomAttribute<DllImportAttribute>() is not null)
+            .ToList();
+
+        Assert.NotEmpty(imports);
+
+        var unresolved = new List<string>();
+        foreach (var import in imports)
+        {
+            try
+            {
+                Marshal.Prelink(import);
+            }
+            catch (EntryPointNotFoundException)
+            {
+                unresolved.Add(import.Name);
+            }
+        }
+
+        Assert.Empty(unresolved);
     }
 
     // ------------------------------------------------------------------
