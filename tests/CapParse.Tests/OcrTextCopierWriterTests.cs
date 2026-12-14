@@ -182,6 +182,44 @@ public class OcrTextCopierWriterTests
     }
 
     // ------------------------------------------------------------------
+    // The CF_UNICODETEXT buffer layout (R6): GlobalAlloc(GMEM_MOVEABLE)
+    // does not zero the block, so the trailing NUL must be written, not
+    // assumed. The fill is tested on unmanaged memory pre-filled with
+    // non-zero bytes (the "dirty memory" a real allocation may return),
+    // never on the real clipboard.
+    // ------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("texto reconhecido")]
+    [InlineData("a")]
+    [InlineData("")]
+    [InlineData("linha um\r\nlinha dois — ç ã 😀")]
+    public void WriteNulTerminatedUtf16_DirtyBuffer_WritesTheTextAndTheTrailingNul(string text)
+    {
+        var byteCount = (text.Length + 1) * 2;
+        var buffer = Marshal.AllocHGlobal(byteCount);
+
+        try
+        {
+            for (var offset = 0; offset < byteCount; offset++)
+            {
+                Marshal.WriteByte(buffer, offset, 0xFF);
+            }
+
+            Win32TextClipboard.WriteNulTerminatedUtf16(text, buffer);
+
+            Assert.Equal(text, Marshal.PtrToStringUni(buffer, text.Length));
+            Assert.Equal(0, Marshal.ReadInt16(buffer, text.Length * 2));
+            // What a CF_UNICODETEXT reader does: read up to the first NUL.
+            Assert.Equal(text, Marshal.PtrToStringUni(buffer));
+        }
+        finally
+        {
+            Marshal.FreeHGlobal(buffer);
+        }
+    }
+
+    // ------------------------------------------------------------------
     // Fakes
     // ------------------------------------------------------------------
 

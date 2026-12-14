@@ -144,6 +144,25 @@ public sealed class Win32TextClipboard : IRawTextClipboardWriter
            && openElapsedMilliseconds >= FastFailLimitMilliseconds
            && attempt < MaxOpenAttempts;
 
+    /// <summary>
+    /// Fills a locked <c>CF_UNICODETEXT</c> block of at least
+    /// <c>(text.Length + 1) * 2</c> bytes: the UTF-16 characters of
+    /// <paramref name="text"/> followed by the trailing NUL. Extracted so
+    /// the buffer layout can be tested on unmanaged memory, without the
+    /// real clipboard.
+    /// </summary>
+    internal static void WriteNulTerminatedUtf16(string text, IntPtr destination)
+    {
+        var chars = text.ToCharArray();
+        Marshal.Copy(chars, 0, destination, chars.Length);
+
+        // GlobalAlloc(GMEM_MOVEABLE) does not zero the block (only
+        // GMEM_ZEROINIT would): the terminator is written explicitly, so a
+        // reader of the clipboard never runs past the text into whatever
+        // the allocation held.
+        Marshal.WriteInt16(destination, chars.Length * 2, 0);
+    }
+
     public void WriteUtf16Text(string text)
     {
         if (text is null)
@@ -234,10 +253,7 @@ public sealed class Win32TextClipboard : IRawTextClipboardWriter
 
             try
             {
-                // GlobalAlloc zero-fills the block, so the trailing NUL is
-                // already in place; copy the characters before it.
-                var chars = text.ToCharArray();
-                Marshal.Copy(chars, 0, pv, chars.Length);
+                WriteNulTerminatedUtf16(text, pv);
             }
             finally
             {
